@@ -74,6 +74,8 @@ async def fetch_all(cfg: Config) -> list[Article]:
             all_articles.extend(result.articles)
             if result.success:
                 success_count += 1
+            else:
+                logger.warning("抓取源失败: %s - %s", result.source_name, result.error)
         elif isinstance(result, Exception):
             logger.error("抓取任务异常: %s", result)
 

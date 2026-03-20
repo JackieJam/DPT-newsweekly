@@ -98,7 +98,7 @@ async def _try_one_url(
     headers = {"User-Agent": cfg.user_agent}
     connector = aiohttp.TCPConnector(ssl=_make_ssl_ctx())
 
-    async with aiohttp.ClientSession(headers=headers, timeout=timeout, connector=connector) as session:
+    async with aiohttp.ClientSession(headers=headers, timeout=timeout, connector=connector, trust_env=True) as session:
         async with session.get(url) as resp:
             resp.raise_for_status()
             content = await resp.read()

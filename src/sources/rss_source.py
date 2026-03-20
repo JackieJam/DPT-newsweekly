@@ -63,7 +63,7 @@ async def _fetch_feed(
     )
     headers = {"User-Agent": cfg.user_agent}
 
-    async with aiohttp.ClientSession(headers=headers, timeout=timeout) as session:
+    async with aiohttp.ClientSession(headers=headers, timeout=timeout, trust_env=True) as session:
         async with session.get(url) as resp:
             resp.raise_for_status()
             content = await resp.read()
