@@ -1,0 +1,235 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>AI新闻日报 - TOP{{ top_n }}移动精华版</title>
+    <style>
+        @page { size: A4; margin: 10mm 5mm; }
+        :root {
+            --primary: #2563eb;
+            --text-main: #111827;
+            --text-dim: #6b7280;
+            --accent: #dbeafe;
+        }
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+        body {
+            font-family: "PingFang SC", "Noto Sans CJK SC", "WenQuanYi Micro Hei", "Heiti SC", Arial, sans-serif;
+            background-color: #f3f4f6;
+            color: var(--text-main);
+            line-height: 1.6;
+            max-width: 180mm;
+            margin: 0 auto;
+            font-size: 10pt;
+        }
+        .header {
+            background: #1e3a8a;
+            color: white;
+            padding: 22px 18px 28px;
+            text-align: center;
+            border-radius: 0 0 14px 14px;
+        }
+        .header h1 { font-size: 17pt; font-weight: 800; margin-bottom: 4px; }
+        .header p { font-size: 9pt; opacity: 0.88; }
+        .content { padding: 0 8px; margin-top: 10px; }
+
+        /* 行业洞察框 */
+        .insight-box {
+            background: #0f172a;
+            color: white;
+            padding: 14px 16px;
+            border-radius: 10px;
+            margin-bottom: 12px;
+            page-break-inside: avoid;
+        }
+        .insight-label {
+            font-size: 7pt;
+            font-weight: 800;
+            letter-spacing: 2px;
+            text-transform: uppercase;
+            opacity: 0.65;
+            margin-bottom: 8px;
+        }
+        .insight-text { font-size: 9.5pt; line-height: 1.8; }
+
+        /* 新闻卡片 */
+        .card {
+            background: #ffffff;
+            border-radius: 10px;
+            padding: 14px 16px;
+            margin-bottom: 12px;
+            border: 1px solid #e5e7eb;
+            page-break-inside: avoid;
+        }
+        .title-row { display: flex; align-items: flex-start; gap: 8px; margin-bottom: 6px; }
+        .rank-badge {
+            background: var(--primary);
+            color: white;
+            font-weight: 900;
+            font-size: 11pt;
+            min-width: 26px; height: 26px;
+            line-height: 26px;
+            text-align: center;
+            border-radius: 6px;
+            flex-shrink: 0;
+        }
+        .card-title { font-size: 11pt; font-weight: 700; line-height: 1.35; }
+        .card-title a { color: var(--text-main); text-decoration: none; }
+        .meta-line {
+            font-size: 7.5pt;
+            color: #9ca3af;
+            margin-bottom: 10px;
+            padding-left: 34px;
+        }
+        .meta-score { color: #2563eb; font-weight: 700; }
+
+        /* 摘要框 */
+        .summary-box {
+            background: var(--accent);
+            border-left: 3px solid var(--primary);
+            padding: 10px 12px;
+            border-radius: 0 6px 6px 0;
+            font-size: 9pt;
+            margin-bottom: 10px;
+            color: #1e3a8a;
+            line-height: 1.65;
+        }
+        .summary-box p { margin: 0 0 6px 0; }
+        .summary-box p:last-child { margin-bottom: 0; }
+        .summary-box strong { color: #1e40af; font-weight: 700; }
+
+        /* 标签 */
+        .tags { display: flex; flex-wrap: wrap; gap: 5px; }
+        .tag {
+            background: #f1f5f9;
+            color: #475569;
+            font-size: 7pt;
+            padding: 3px 8px;
+            border-radius: 20px;
+            font-weight: 600;
+        }
+        /* 数据来源区块 */
+        .source-section {
+            background: #f8fafc;
+            border: 1px solid #e2e8f0;
+            border-radius: 10px;
+            padding: 14px 16px;
+            margin-bottom: 12px;
+            page-break-inside: avoid;
+        }
+        .source-section-title {
+            font-size: 8.5pt;
+            font-weight: 800;
+            color: #374151;
+            margin-bottom: 4px;
+            letter-spacing: 0.5px;
+        }
+        .source-subtitle {
+            font-size: 7pt;
+            color: #9ca3af;
+            margin-bottom: 10px;
+        }
+        .source-group-label {
+            font-size: 7pt;
+            font-weight: 700;
+            color: #6b7280;
+            text-transform: uppercase;
+            letter-spacing: 1px;
+            margin: 8px 0 5px;
+        }
+        .source-tags { display: flex; flex-wrap: wrap; gap: 4px; }
+        .source-tag {
+            font-size: 6.5pt;
+            padding: 2px 7px;
+            border-radius: 20px;
+            font-weight: 500;
+            background: #e2e8f0;
+            color: #475569;
+        }
+        .source-tag.active {
+            background: #dbeafe;
+            color: #1e40af;
+            font-weight: 700;
+        }
+        .footer { text-align: center; padding: 14px; color: var(--text-dim); font-size: 7.5pt; }
+        @media print {
+            body { background-color: white; }
+            .card { border: 1px solid #d1d5db; }
+        }
+    </style>
+</head>
+<body>
+    <div class="header">
+        <h1>🔥 AI Top {{ top_n }} 聚焦</h1>
+        <p>{{ report_date }} · 移动精华版</p>
+    </div>
+    <div class="content">
+        {% if executive_summary %}
+        <div class="insight-box">
+            <div class="insight-label">📊 今日行业洞察</div>
+            <p class="insight-text">{{ executive_summary }}</p>
+        </div>
+        {% endif %}
+
+        {% for art in articles %}
+        <div class="card">
+            <div class="title-row">
+                <div class="rank-badge">{{ loop.index }}</div>
+                <div class="card-title">
+                    {% if art.link %}
+                    <a href="{{ art.link }}" target="_blank">{{ art.title }}{{ art.icon }}</a>
+                    {% else %}
+                    {{ art.title }}{{ art.icon }}
+                    {% endif %}
+                </div>
+            </div>
+            <div class="meta-line">
+                {{ art.pub_str }} · {{ art.source }} ·
+                <span style="color:{{ art.sent_color }};">{{ art.sent_text }}</span> ·
+                <span class="meta-score">⚡ {{ art.score }} 分</span>
+            </div>
+            <div class="summary-box">{{ art.brief_html | safe }}</div>
+            <div class="tags">
+                {% for kw in art.keywords %}
+                <span class="tag">#{{ kw }}</span>
+                {% endfor %}
+            </div>
+        </div>
+        {% endfor %}
+    </div>
+        {% if source_stats %}
+        <div class="source-section">
+            <div class="source-section-title">📡 数据来源参考</div>
+            <div class="source-subtitle">
+                本期共分析 {{ source_stats.total_articles }} 篇文章，
+                来自 {{ source_stats.total_sources }} 个来源
+                （蓝色标签表示本期 TOP{{ source_stats.top_source_count }} 来源）
+            </div>
+
+            {% if source_stats.rss %}
+            <div class="source-group-label">RSS 订阅源（{{ source_stats.rss | length }} 个）</div>
+            <div class="source-tags">
+                {% for s in source_stats.rss %}
+                <span class="source-tag{% if s.in_top %} active{% endif %}">
+                    {{ s.name }}{% if s.count > 1 %} ×{{ s.count }}{% endif %}
+                </span>
+                {% endfor %}
+            </div>
+            {% endif %}
+
+            {% if source_stats.x %}
+            <div class="source-group-label">X / Twitter 账号（{{ source_stats.x | length }} 个）</div>
+            <div class="source-tags">
+                {% for s in source_stats.x %}
+                <span class="source-tag{% if s.in_top %} active{% endif %}">
+                    {{ s.name }}{% if s.count > 1 %} ×{{ s.count }}{% endif %}
+                </span>
+                {% endfor %}
+            </div>
+            {% endif %}
+        </div>
+        {% endif %}
+
+    <div class="footer">由个人 AI 主编团队强力生成 · {{ report_date }}</div>
+</body>
+</html>

@@ -1,0 +1,37 @@
+# AI 新闻早报 v2 — 非机密配置主文件
+# 机密配置（邮箱密码等）请放在 .env 文件中
+
+[llm]
+base_url = "http://localhost:11434"
+model = "qwen3.5:9b"
+max_workers = 1
+backend = "ollama"    # 本机保持 ollama；Ubuntu 改为 "api"（或设环境变量 LLM_BACKEND=api）
+
+[llm.api]
+base_url = "https://api.deepseek.com/v1"
+model = "deepseek-chat"
+# api_key 放在 .env（LLM_API_KEY），不进版本控制
+
+[fetch]
+max_articles_per_source = 20
+max_concurrent = 16
+request_timeout_connect = 5
+request_timeout_read = 15
+user_agent = "Feedly/1.0 (+http://www.feedly.com/fetcher.html; like FeedFetcher-Google)"
+
+[pipeline]
+top_analyze_limit = 50
+top_refine_limit = 15
+top_report_limit = 10
+jaccard_dedup_threshold = 0.6
+jaccard_llm_threshold_low = 0.4
+max_article_age_days = 7
+
+[email]
+smtp_server = "smtp.qq.com"
+smtp_port = 465
+
+[paths]
+data_dir = "data"
+reports_dir = "reports"
+logs_dir = "logs"

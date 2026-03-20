@@ -1,0 +1,118 @@
+"""
+Stage 1 — 异步并发抓取所有数据源。
+"""
+
+from __future__ import annotations
+
+import asyncio
+import json
+from datetime import datetime, timezone
+from pathlib import Path
+
+from src.models import Article, Config, SourceConfig, SourceType
+from src.sources.base import BaseSource, FetchResult
+from src.sources.nitter_source import NitterSource
+from src.sources.rss_source import RSSSource
+from src.utils.logging import get_logger
+
+logger = get_logger(__name__)
+
+# 插件注册表：新增来源只需 append，主流程零改动
+SOURCE_REGISTRY: list[type[BaseSource]] = [NitterSource, RSSSource]
+
+
+def _load_sources(config_dir: Path) -> list[SourceConfig]:
+    """从 config/ 下所有 *_sources.json 加载数据源配置。"""
+    sources: list[SourceConfig] = []
+    for json_file in config_dir.glob("*_sources.json"):
+        try:
+            raw: list[dict] = json.loads(json_file.read_text(encoding="utf-8"))
+            for item in raw:
+                try:
+                    sc = SourceConfig(
+                        name=item["name"],
+                        url=item["url"],
+                        type=SourceType(item.get("type", "rss")),
+                        language=item.get("language", "en"),
+                    )
+                    sources.append(sc)
+                except Exception as e:
+                    logger.warning("跳过无效数据源配置 %s: %s", item.get("name", "?"), e)
+        except Exception as e:
+            logger.error("加载配置文件 %s 失败: %s", json_file.name, e)
+    logger.info("共加载 %d 个数据源", len(sources))
+    return sources
+
+
+def _pick_handler(source_config: SourceConfig) -> BaseSource:
+    for cls in SOURCE_REGISTRY:
+        handler = cls()
+        if handler.can_handle(source_config):
+            return handler
+    raise ValueError(f"没有找到处理 {source_config.type} 的 Source 实现")
+
+
+async def _fetch_one(source_config: SourceConfig, cfg: Config, sem: asyncio.Semaphore) -> FetchResult:
+    async with sem:
+        handler = _pick_handler(source_config)
+        return await handler.fetch(source_config, cfg)
+
+
+async def fetch_all(cfg: Config) -> list[Article]:
+    """并发抓取所有数据源，返回去时间排序的 Article 列表。"""
+    config_dir = cfg.project_root / "config"
+    sources = _load_sources(config_dir)
+    sem = asyncio.Semaphore(cfg.max_concurrent)
+
+    tasks = [_fetch_one(sc, cfg, sem) for sc in sources]
+    results: list[FetchResult] = await asyncio.gather(*tasks, return_exceptions=False)
+
+    all_articles: list[Article] = []
+    success_count = 0
+    for result in results:
+        if isinstance(result, FetchResult):
+            all_articles.extend(result.articles)
+            if result.success:
+                success_count += 1
+        elif isinstance(result, Exception):
+            logger.error("抓取任务异常: %s", result)
+
+    logger.info(
+        "抓取汇总: 成功 %d/%d 源，共 %d 篇文章",
+        success_count, len(sources), len(all_articles),
+    )
+
+    # 按发布时间降序排列
+    all_articles.sort(
+        key=lambda a: a.published_at or a.fetched_at,
+        reverse=True,
+    )
+    return all_articles
+
+
+def save_articles(articles: list[Article], cfg: Config) -> Path:
+    """序列化并保存到 data/news_YYYYMMDD.json。"""
+    date_str = datetime.now().strftime("%Y%m%d")
+    out_file = cfg.data_dir / f"news_{date_str}.json"
+
+    payload = {
+        "fetched_at": datetime.now(timezone.utc).isoformat(),
+        "total_articles": len(articles),
+        "articles": [a.model_dump(mode="json") for a in articles],
+    }
+    out_file.write_text(
+        json.dumps(payload, ensure_ascii=False, indent=2), encoding="utf-8"
+    )
+    logger.info("文章已保存到: %s", out_file)
+    return out_file
+
+
+def load_articles(cfg: Config) -> list[Article]:
+    """从最新的 data/news_YYYYMMDD.json 加载。"""
+    candidates = sorted(cfg.data_dir.glob("news_????????.json"), reverse=True)
+    if not candidates:
+        raise FileNotFoundError("未找到 news_YYYYMMDD.json，请先运行 fetch 阶段")
+    data = json.loads(candidates[0].read_text(encoding="utf-8"))
+    articles = [Article(**a) for a in data["articles"]]
+    logger.info("从 %s 加载了 %d 篇文章", candidates[0].name, len(articles))
+    return articles

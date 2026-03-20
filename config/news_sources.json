@@ -1,0 +1,104 @@
+[
+  {
+    "name": "TechCrunch AI",
+    "url": "https://techcrunch.com/category/artificial-intelligence/feed/",
+    "type": "rss",
+    "language": "en"
+  },
+  {
+    "name": "Wired",
+    "url": "https://www.wired.com/feed",
+    "type": "rss",
+    "language": "en"
+  },
+  {
+    "name": "MIT Technology Review AI",
+    "url": "https://www.technologyreview.com/topic/artificial-intelligence/feed/",
+    "type": "rss",
+    "language": "en"
+  },
+  {
+    "name": "ArXiv cs.AI",
+    "url": "http://export.arxiv.org/api/query?search_query=cat:cs.AI&start=0&max_results=50",
+    "type": "atom",
+    "language": "en"
+  },
+  {
+    "name": "Google DeepMind Blog",
+    "url": "https://deepmind.google/blog/feed/",
+    "type": "rss",
+    "language": "en"
+  },
+  {
+    "name": "OpenAI Blog",
+    "url": "https://openai.com/news/rss",
+    "type": "rss",
+    "language": "en"
+  },
+  {
+    "name": "Google AI Blog",
+    "url": "https://blog.google/technology/ai/rss/",
+    "type": "rss",
+    "language": "en"
+  },
+  {
+    "name": "The Verge AI",
+    "url": "https://www.theverge.com/rss/ai-artificial-intelligence/index.xml",
+    "type": "rss",
+    "language": "en"
+  },
+  {
+    "name": "36kr",
+    "url": "https://36kr.com/feed",
+    "type": "rss",
+    "language": "zh"
+  },
+  {
+    "name": "量子位",
+    "url": "https://www.qbitai.com/feed",
+    "type": "rss",
+    "language": "zh"
+  },
+  {
+    "name": "雷锋网",
+    "url": "https://www.leiphone.com/feed",
+    "type": "rss",
+    "language": "zh"
+  },
+  {
+    "name": "虎嗅科技",
+    "url": "https://www.huxiu.com/rss/0.xml",
+    "type": "rss",
+    "language": "zh"
+  },
+  {
+    "name": "VentureBeat AI",
+    "url": "https://venturebeat.com/category/ai/feed/",
+    "type": "rss",
+    "language": "en"
+  },
+  {
+    "name": "Microsoft AI Blog",
+    "url": "https://blogs.microsoft.com/ai/feed/",
+    "type": "rss",
+    "language": "en"
+  },
+  {
+    "name": "NVIDIA Blog",
+    "url": "https://blogs.nvidia.com/feed/",
+    "type": "rss",
+    "language": "en"
+  },
+  {
+    "name": "AWS Machine Learning Blog",
+    "url": "https://aws.amazon.com/blogs/machine-learning/feed/",
+    "type": "rss",
+    "language": "en"
+  },
+  {
+    "name": "Stanford AI Lab Blog",
+    "url": "https://ai.stanford.edu/blog/feed.xml",
+    "type": "rss",
+    "language": "en"
+  }
+]

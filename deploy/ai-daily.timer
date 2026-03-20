@@ -1,0 +1,13 @@
+[Unit]
+Description=每天早上 7:00 运行 AI 新闻日报
+
+[Timer]
+# 每天 07:00 触发（服务器时区，注意与北京时间的差值）
+OnCalendar=*-*-* 07:00:00
+# 开机后如果错过了触发时间，立即补跑一次
+Persistent=true
+# 启动后随机延迟 0-5 分钟，避免整点并发压力
+RandomizedDelaySec=300
+
+[Install]
+WantedBy=timers.target

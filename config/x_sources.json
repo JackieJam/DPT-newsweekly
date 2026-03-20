@@ -1,0 +1,156 @@
+[
+  {
+    "name": "Luo Fuli",
+    "username": "_LuoFuli",
+    "url": "https://nitter.net/_LuoFuli/rss",
+    "type": "x_rss",
+    "language": "zh"
+  },
+  {
+    "name": "Boris Cherny",
+    "username": "bcherny",
+    "url": "https://nitter.net/bcherny/rss",
+    "type": "x_rss",
+    "language": "en"
+  },
+  {
+    "name": "Cat Wu",
+    "username": "_catwu",
+    "url": "https://nitter.net/_catwu/rss",
+    "type": "x_rss",
+    "language": "zh"
+  },
+  {
+    "name": "Andrej Karpathy",
+    "username": "karpathy",
+    "url": "https://nitter.net/karpathy/rss",
+    "type": "x_rss",
+    "language": "en"
+  },
+  {
+    "name": "Greg Brockman",
+    "username": "gdb",
+    "url": "https://nitter.net/gdb/rss",
+    "type": "x_rss",
+    "language": "en"
+  },
+  {
+    "name": "Anthropic AI",
+    "username": "AnthropicAI",
+    "url": "https://nitter.net/AnthropicAI/rss",
+    "type": "x_rss",
+    "language": "en"
+  },
+  {
+    "name": "Andrew Ng",
+    "username": "AndrewYNg",
+    "url": "https://nitter.net/AndrewYNg/rss",
+    "type": "x_rss",
+    "language": "en"
+  },
+  {
+    "name": "Fei-Fei Li",
+    "username": "drfeifei",
+    "url": "https://nitter.net/drfeifei/rss",
+    "type": "x_rss",
+    "language": "en"
+  },
+  {
+    "name": "Carlos Gomez",
+    "username": "goocarlos",
+    "url": "https://nitter.net/goocarlos/rss",
+    "type": "x_rss",
+    "language": "en"
+  },
+  {
+    "name": "Fan Jie Wang",
+    "username": "fanjiewang",
+    "url": "https://nitter.net/fanjiewang/rss",
+    "type": "x_rss",
+    "language": "zh"
+  },
+  {
+    "name": "Shunyu Yao",
+    "username": "ShunyuYao12",
+    "url": "https://nitter.net/ShunyuYao12/rss",
+    "type": "x_rss",
+    "language": "zh"
+  },
+  {
+    "name": "DoTeY",
+    "username": "dotey",
+    "url": "https://nitter.net/dotey/rss",
+    "type": "x_rss",
+    "language": "zh"
+  },
+  {
+    "name": "Bourne Liu",
+    "username": "bourneliu66",
+    "url": "https://nitter.net/bourneliu66/rss",
+    "type": "x_rss",
+    "language": "zh"
+  },
+  {
+    "name": "Xiaohu",
+    "username": "xiaohu",
+    "url": "https://nitter.net/xiaohu/rss",
+    "type": "x_rss",
+    "language": "zh"
+  },
+  {
+    "name": "Yinsen Wu",
+    "username": "YinsenW_",
+    "url": "https://nitter.net/YinsenW_/rss",
+    "type": "x_rss",
+    "language": "zh"
+  },
+  {
+    "name": "Yetone",
+    "username": "yetone",
+    "url": "https://nitter.net/yetone/rss",
+    "type": "x_rss",
+    "language": "zh"
+  },
+  {
+    "name": "Sam Altman",
+    "username": "sama",
+    "url": "https://nitter.net/sama/rss",
+    "type": "x_rss",
+    "language": "en"
+  },
+  {
+    "name": "Yann LeCun",
+    "username": "ylecun",
+    "url": "https://nitter.net/ylecun/rss",
+    "type": "x_rss",
+    "language": "en"
+  },
+  {
+    "name": "Demis Hassabis",
+    "username": "demishassabis",
+    "url": "https://nitter.net/demishassabis/rss",
+    "type": "x_rss",
+    "language": "en"
+  },
+  {
+    "name": "AI Researchers",
+    "username": "ai__research",
+    "url": "https://nitter.net/ai__research/rss",
+    "type": "x_rss",
+    "language": "en"
+  },
+  {
+    "name": "Hugging Face",
+    "username": "huggingface",
+    "url": "https://nitter.net/huggingface/rss",
+    "type": "x_rss",
+    "language": "en"
+  },
+  {
+    "name": "OpenAI",
+    "username": "OpenAI",
+    "url": "https://nitter.net/OpenAI/rss",
+    "type": "x_rss",
+    "language": "en"
+  }
+]
