@@ -117,13 +117,23 @@ TWITTER_AUTHENTICATION_SECRET=你的_2FA_secret
 
 ```bash
 cd ~/AINews-Ubuntu-/deploy/rsshub
-docker compose up -d
-docker compose ps
+sudo docker compose up -d
+sudo docker compose ps
 curl -f http://127.0.0.1:1200/healthz
 curl -f http://127.0.0.1:1200/twitter/user/OpenAI | head
 ```
 
 如果上面最后一条能看到 XML / RSS 内容头部，说明 RSSHub 基本可用。
+
+> 如果你已经把当前用户加入了 `docker` 组，可去掉命令前面的 `sudo`。
+>
+> 对“本机 Ubuntu + 仅本机访问 RSSHub”这个场景，`deploy/rsshub/docker-compose.yml` 里应保持：
+>
+> ```yaml
+> LISTEN_INADDR_ANY: 1
+> ```
+>
+> 同时端口映射依然绑定在 `127.0.0.1:1200`，这样宿主机可访问、外部机器不可直接访问。
 
 ### 第三步：把本项目切到外部 X RSS 后端
 
@@ -157,6 +167,153 @@ uv run main.py --days 1 --skip-email
 日志里如果出现 “`X RSS 后端预检通过`”，就说明项目已经不再依赖公共 Nitter。
 
 > `systemd` 不需要改单独的环境变量加载逻辑。因为本项目启动时会从工作目录自动读取项目根 `.env`，所以你原有的 `uv run main.py ...` 和 timer/service 命令可以保持不变。
+
+---
+
+## 当前部署纪要（2026-03-23）
+
+以下状态已经在一台 Ubuntu 服务器上实测打通，可作为后续排障基线：
+
+- Ubuntu 项目目录：`/home/jackiecloud/AINews-Ubuntu-`
+- X/Twitter 已切换到本机 RSSHub：`http://127.0.0.1:1200`
+- RSSHub 已通过 `TWITTER_AUTH_TOKEN` 成功抓到 `OpenAI` 时间线
+- 项目根 `.env` 已启用：
+  - `LLM_BACKEND=api`
+  - `LLM_API_BASE_URL=https://api.deepseek.com/v1`
+  - `LLM_API_MODEL=deepseek-chat`
+  - `X_RSS_BASE_URL=http://127.0.0.1:1200`
+- Stage 1 抓取已验证成功：日志出现 `X RSS 后端预检通过：external:http://127.0.0.1:1200`
+- Ubuntu 上 Docker 已可用；若后续再次出现 `docker pull` 超时，优先检查 Docker daemon 代理配置
+
+Ubuntu 机器上的两个 `.env` 文件职责不同：
+
+- 项目根 `.env`：给新闻脚本本身使用，放邮件、LLM、`X_RSS_*`
+- `deploy/rsshub/.env`：给 RSSHub 容器使用，放 `TWITTER_AUTH_TOKEN`
+
+---
+
+## Mac 与 Ubuntu 分工
+
+推荐长期采用下面的工作方式，避免以后 `git pull` 覆盖本机手工修改：
+
+- Mac 开发机：改代码、改 README、提交 Git、推送 GitHub
+- Ubuntu 服务器：只负责 `git pull --ff-only`、启动容器、跑定时任务，不作为主要开发环境
+- 能进入仓库版本控制的内容：Python 代码、README、`deploy/rsshub/docker-compose.yml`、`.env.example`
+- 只留在本机、不要提交 GitHub 的内容：项目根 `.env`、`deploy/rsshub/.env`、Docker 代理配置、`/etc/systemd/system/ai-daily.service`
+
+Mac 开发机标准流程：
+
+```bash
+git status
+git add <files>
+git commit -m "Your change summary"
+git push origin main
+```
+
+Ubuntu 服务器标准流程：
+
+```bash
+cd /home/jackiecloud/AINews-Ubuntu-
+git pull --ff-only
+```
+
+如果 Ubuntu 上 `git status` 显示仓库里某个模板文件被你手工改过，请先判断它是不是“只该存在于系统里”的文件。例如 `deploy/ai-daily.service` 只是模板，真正生效的是 `/etc/systemd/system/ai-daily.service`。
+
+---
+
+## 日常操作手册
+
+### 1. Ubuntu 拉取最新代码
+
+```bash
+cd /home/jackiecloud/AINews-Ubuntu-
+git pull --ff-only
+```
+
+如需确认这次更新是否碰到了 RSSHub 配置：
+
+```bash
+git diff HEAD@{1} HEAD -- deploy/rsshub/
+```
+
+- 没有输出：通常不需要重建 RSSHub
+- 有输出：说明 `deploy/rsshub/` 变了，建议重建一次 RSSHub
+
+### 2. 检查 RSSHub 是否健康
+
+```bash
+curl -f http://127.0.0.1:1200/healthz
+curl -f http://127.0.0.1:1200/twitter/user/OpenAI | head
+```
+
+- `healthz` 返回 `ok`：RSSHub 正常
+- 第二条能看到 XML / RSS 头部：X 抓取链路正常
+
+### 3. 何时需要重建 RSSHub
+
+只有以下情况才需要：
+
+- 你修改了 `deploy/rsshub/docker-compose.yml`
+- 你修改了 `deploy/rsshub/.env`
+- 你升级了 RSSHub 镜像
+- `healthz` 检查失败
+
+重建命令：
+
+```bash
+cd /home/jackiecloud/AINews-Ubuntu-/deploy/rsshub
+sudo docker compose up -d --force-recreate
+```
+
+### 4. 手动跑一次日报脚本
+
+```bash
+cd /home/jackiecloud/AINews-Ubuntu-
+uv run main.py --days 1 --skip-email
+```
+
+重点看两类日志：
+
+- 如果出现 `X RSS 后端预检通过`，说明 X 已走 RSSHub
+- 如果出现 `Cannot connect to host localhost:11434`，说明当前 LLM 仍在走 Ollama，需检查项目根 `.env` 中的 `LLM_BACKEND=api`
+
+### 5. 快速检查当前配置是否生效
+
+```bash
+cd /home/jackiecloud/AINews-Ubuntu-
+uv run main.py --dry-run | grep -E "llm_backend|api_base_url|api_model|x_rss_base_url|x_rss_path_template|x_rss_probe_username"
+```
+
+Ubuntu 当前期望至少看到：
+
+```text
+"llm_backend": "api"
+"x_rss_base_url": "http://127.0.0.1:1200"
+```
+
+### 6. 查看 systemd 与项目日志
+
+```bash
+systemctl status ai-daily.timer
+journalctl -u ai-daily.service -n 80 --no-pager
+tail -f /home/jackiecloud/AINews-Ubuntu-/logs/main.log
+```
+
+### 7. 如果 Docker 又拉不动镜像
+
+先确认 Docker 是否还带着代理环境变量：
+
+```bash
+sudo systemctl show --property=Environment docker --no-pager
+```
+
+如果没有看到 `HTTP_PROXY` / `HTTPS_PROXY`，检查机器本地的 Docker 代理配置文件：
+
+```bash
+/etc/systemd/system/docker.service.d/http-proxy.conf
+```
+
+这个文件是 Ubuntu 机器本地配置，不进 Git。
 
 ---
 
