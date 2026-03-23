@@ -184,11 +184,105 @@ uv run main.py --days 1 --skip-email
   - `X_RSS_BASE_URL=http://127.0.0.1:1200`
 - Stage 1 抓取已验证成功：日志出现 `X RSS 后端预检通过：external:http://127.0.0.1:1200`
 - Ubuntu 上 Docker 已可用；若后续再次出现 `docker pull` 超时，优先检查 Docker daemon 代理配置
+- `ai-daily.service` 实际已验证为：
+  - `WorkingDirectory=/home/jackiecloud/AINews-Ubuntu-`
+  - `ExecStart=/home/jackiecloud/.local/bin/uv run main.py --days 1`
+  - `StandardOutput=append:/home/jackiecloud/AINews-Ubuntu-/logs/systemd.log`
+- `ai-daily.timer` 实际已验证为 `active (waiting)`，并会在每天 `07:00` 到 `07:05` 之间自动触发一次
 
 Ubuntu 机器上的两个 `.env` 文件职责不同：
 
 - 项目根 `.env`：给新闻脚本本身使用，放邮件、LLM、`X_RSS_*`
 - `deploy/rsshub/.env`：给 RSSHub 容器使用，放 `TWITTER_AUTH_TOKEN`
+
+### 最终收尾 Checklist
+
+如果你想快速确认“这一整套 Ubuntu 部署现在是不是已经收尾完成”，按下面顺序检查即可。
+
+1. Mac 开发机推送最新模板与文档
+
+```bash
+cd "/Users/jackie_m/Documents/Obsidian_Local/10_Project_2026/05_AI新闻周报脚本_再开发/UPGithub-AI新闻TOP10推送ubuntu部署版"
+git add README.md deploy/ai-daily.service deploy/rsshub/docker-compose.yml
+git commit -m "Update Ubuntu deployment docs and templates"
+git push origin main
+```
+
+2. Ubuntu 服务器拉取最新代码
+
+```bash
+cd /home/jackiecloud/AINews-Ubuntu-
+git restore deploy/ai-daily.service
+git pull --ff-only
+```
+
+`git restore deploy/ai-daily.service` 的作用：
+
+- 把仓库里的模板文件恢复成 Git 当前版本
+- 用来解决 `git pull` 时“本地修改将被覆盖”的冲突
+- 它只影响仓库里的 `deploy/ai-daily.service`
+- 不会改动真正生效的 `/etc/systemd/system/ai-daily.service`
+
+3. 如需把仓库模板同步到真正生效的 systemd 配置
+
+```bash
+cd /home/jackiecloud/AINews-Ubuntu-
+sudo cp deploy/ai-daily.service /etc/systemd/system/ai-daily.service
+sudo sed -i 's/YOUR_USERNAME/jackiecloud/g' /etc/systemd/system/ai-daily.service
+sudo systemctl daemon-reload
+sudo systemctl restart ai-daily.timer
+```
+
+4. 检查 systemd / timer 是否正常
+
+```bash
+systemctl cat ai-daily.service
+systemctl status ai-daily.timer --no-pager
+systemctl list-timers ai-daily.timer --all --no-pager
+```
+
+期望看到：
+
+- `WorkingDirectory=/home/jackiecloud/AINews-Ubuntu-`
+- `ExecStart=/home/jackiecloud/.local/bin/uv run main.py --days 1`
+- `StandardOutput=append:/home/jackiecloud/AINews-Ubuntu-/logs/systemd.log`
+- `ai-daily.timer` 显示 `active (waiting)`
+- 下一次触发在每天 `07:00` 到 `07:05`
+
+5. 检查 RSSHub 是否正常
+
+```bash
+curl -f http://127.0.0.1:1200/healthz
+curl -f http://127.0.0.1:1200/twitter/user/OpenAI | head
+```
+
+6. 检查项目配置是否正常
+
+```bash
+cd /home/jackiecloud/AINews-Ubuntu-
+uv run main.py --dry-run | grep -E "llm_backend|api_base_url|api_model|x_rss_base_url"
+```
+
+期望至少看到：
+
+```text
+"llm_backend": "api"
+"x_rss_base_url": "http://127.0.0.1:1200"
+```
+
+7. 手动验证一次全流程
+
+```bash
+cd /home/jackiecloud/AINews-Ubuntu-
+uv run main.py --days 1 --skip-email
+```
+
+期望看到：
+
+- `X RSS 后端预检通过`
+- `润色完成，成功 ...`
+- `PDF 生成成功`
+- `===== 全流程完成 =====`
 
 ---
 
@@ -219,6 +313,23 @@ git pull --ff-only
 
 如果 Ubuntu 上 `git status` 显示仓库里某个模板文件被你手工改过，请先判断它是不是“只该存在于系统里”的文件。例如 `deploy/ai-daily.service` 只是模板，真正生效的是 `/etc/systemd/system/ai-daily.service`。
 
+如果 `git pull` 被 `deploy/ai-daily.service` 这类模板文件的本地修改挡住，优先恢复模板，再拉远端：
+
+```bash
+cd /home/jackiecloud/AINews-Ubuntu-
+git restore deploy/ai-daily.service
+git pull --ff-only
+```
+
+然后如果你希望把仓库里的新模板同步到真正生效的 systemd 配置，再执行：
+
+```bash
+sudo cp deploy/ai-daily.service /etc/systemd/system/ai-daily.service
+sudo sed -i 's/YOUR_USERNAME/jackiecloud/g' /etc/systemd/system/ai-daily.service
+sudo systemctl daemon-reload
+sudo systemctl restart ai-daily.timer
+```
+
 ---
 
 ## 日常操作手册
@@ -238,6 +349,20 @@ git diff HEAD@{1} HEAD -- deploy/rsshub/
 
 - 没有输出：通常不需要重建 RSSHub
 - 有输出：说明 `deploy/rsshub/` 变了，建议重建一次 RSSHub
+
+如果 `git pull` 提示某个模板文件会被本地修改覆盖，例如：
+
+- `deploy/ai-daily.service`
+- `deploy/rsshub/docker-compose.yml`
+
+先判断该文件是不是“仓库模板、系统另有实际生效副本”。若是模板文件，优先恢复模板再 pull：
+
+```bash
+git restore deploy/ai-daily.service
+git pull --ff-only
+```
+
+不要对项目根 `.env`、`deploy/rsshub/.env` 这样本机专属配置使用 `git restore`，因为它们本来就不应被版本控制覆盖。
 
 ### 2. 检查 RSSHub 是否健康
 
@@ -306,6 +431,20 @@ tail -f /home/jackiecloud/AINews-Ubuntu-/logs/main.log
 
 - 如果最近日志尾部出现 `Deactivated successfully` 和 `Finished ai-daily.service`，说明这次运行成功
 - 如果看到的是更早之前的 `status=209/STDOUT` 或 `status=2/INVALIDARGUMENT`，先别紧张，那通常只是旧失败记录；重点看最新几条
+
+如需确认 systemd 当前真正生效的 service 内容，可执行：
+
+```bash
+systemctl cat ai-daily.service
+```
+
+你当前 Ubuntu 上期望看到的核心字段应类似：
+
+```ini
+WorkingDirectory=/home/jackiecloud/AINews-Ubuntu-
+ExecStart=/home/jackiecloud/.local/bin/uv run main.py --days 1
+StandardOutput=append:/home/jackiecloud/AINews-Ubuntu-/logs/systemd.log
+```
 
 ### 7. 如果 Docker 又拉不动镜像
 
