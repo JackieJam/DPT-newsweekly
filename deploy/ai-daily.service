@@ -5,11 +5,11 @@ Wants=network-online.target
 
 [Service]
 Type=oneshot
-# ⚠️  将下方三处 YOUR_USERNAME 替换为你的实际用户名
+# ⚠️  将下方多处 YOUR_USERNAME 替换为你的实际用户名
 User=YOUR_USERNAME
-WorkingDirectory=/home/YOUR_USERNAME/ai-daily
-ExecStart=/home/YOUR_USERNAME/.local/bin/uv run main.py --days 3
-StandardOutput=append:/home/YOUR_USERNAME/ai-daily/logs/systemd.log
+WorkingDirectory=/home/YOUR_USERNAME/AINews-Ubuntu-
+ExecStart=/home/YOUR_USERNAME/.local/bin/uv run main.py --days 1
+StandardOutput=append:/home/YOUR_USERNAME/AINews-Ubuntu-/logs/systemd.log
 StandardError=inherit
 # 确保 uv 和 HOME 路径正确
 Environment=HOME=/home/YOUR_USERNAME

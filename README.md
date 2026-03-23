@@ -294,10 +294,18 @@ Ubuntu 当前期望至少看到：
 ### 6. 查看 systemd 与项目日志
 
 ```bash
-systemctl status ai-daily.timer
+systemctl status ai-daily.timer --no-pager
+systemctl list-timers ai-daily.timer --all --no-pager
 journalctl -u ai-daily.service -n 80 --no-pager
+journalctl -u ai-daily.service --since today --no-pager
+journalctl -u ai-daily.service -f --no-pager
 tail -f /home/jackiecloud/AINews-Ubuntu-/logs/main.log
 ```
+
+判断标准：
+
+- 如果最近日志尾部出现 `Deactivated successfully` 和 `Finished ai-daily.service`，说明这次运行成功
+- 如果看到的是更早之前的 `status=209/STDOUT` 或 `status=2/INVALIDARGUMENT`，先别紧张，那通常只是旧失败记录；重点看最新几条
 
 ### 7. 如果 Docker 又拉不动镜像
 
@@ -365,20 +373,32 @@ sudo systemctl enable --now ai-daily.timer
 
 ```bash
 # 查看 timer 下次触发时间
-systemctl status ai-daily.timer
+systemctl status ai-daily.timer --no-pager
+
+# 更直观看下一次触发时间
+systemctl list-timers ai-daily.timer --all --no-pager
 
 # 查看上次运行日志
-journalctl -u ai-daily.service -n 50
+journalctl -u ai-daily.service -n 50 --no-pager
 
 # 查看项目自身日志
 tail -f ~/AINews-Ubuntu-/logs/main.log
 ```
 
+Ubuntu 实战检查标准：
+
+- `ai-daily.timer` 应显示 `active (waiting)`
+- `Next` 应落在每天 `07:00` 到 `07:05` 之间
+- 这 0-5 分钟浮动来自 `RandomizedDelaySec=300`
+
 ### 手动触发（测试用）
 
 ```bash
-sudo systemctl start ai-daily.service
+sudo systemctl start --no-block ai-daily.service
+journalctl -u ai-daily.service -f --no-pager
 ```
+
+> `ai-daily.service` 是 `Type=oneshot`。如果直接执行 `systemctl start ai-daily.service`，终端会一直等到整套流程跑完才返回，看起来像“卡住”，其实是正常现象。更推荐使用 `--no-block`。
 
 ### 修改抓取天数
 
@@ -398,6 +418,24 @@ sudo systemctl daemon-reload
 
 > **注意时区**：如服务器时区为 UTC，北京时间 07:00 对应 UTC 23:00（前一天）。
 > 检查时区：`timedatectl`；修改时区：`sudo timedatectl set-timezone Asia/Shanghai`
+
+### Service 路径注意事项
+
+安装到 `/etc/systemd/system/ai-daily.service` 后，建议确认以下三项路径都指向同一个项目目录：
+
+- `WorkingDirectory`
+- `ExecStart`
+- `StandardOutput`
+
+例如 Ubuntu 当前项目目录是 `/home/jackiecloud/AINews-Ubuntu-`，则更一致的写法应类似：
+
+```ini
+WorkingDirectory=/home/jackiecloud/AINews-Ubuntu-
+ExecStart=/home/jackiecloud/.local/bin/uv run main.py --days 1
+StandardOutput=append:/home/jackiecloud/AINews-Ubuntu-/logs/systemd.log
+```
+
+如果 `StandardOutput` 仍指向旧目录（例如 `/home/jackiecloud/ai-daily/logs/systemd.log`），虽然有时仍能运行，但长期会让日志路径混乱，建议改回项目目录。
 
 ---
 
