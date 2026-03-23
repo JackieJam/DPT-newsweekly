@@ -29,9 +29,24 @@ _AI_KEYWORDS = [
     "pytorch", "tensorflow", "huggingface", "OpenAI", "Anthropic", "DeepMind",
     "Meta AI", "Microsoft AI", "NVIDIA", "Hugging Face", "autonomous", "robot",
     "robotics", "自动驾驶", "语音识别", "AI agent", "agent", "autonomous agent",
+    "AGI", "AIGC", "world model", "world models", "世界模型", "具身智能", "embodied ai",
+    "multimodal", "多模态", "reasoning model", "推理模型", "智能体", "算力", "芯片",
 ]
 
-_FULL_SITE_SOURCES = {"36kr", "wired", "techcrunch"}
+_AI_SPECIALIST_SOURCES = {
+    "techcrunch ai",
+    "mit technology review ai",
+    "google deepmind blog",
+    "openai blog",
+    "google ai blog",
+    "the verge ai",
+    "venturebeat ai",
+    "microsoft ai blog",
+    "nvidia blog",
+    "aws machine learning blog",
+    "stanford ai lab blog",
+    "arxiv cs.ai",
+}
 
 _CATEGORY_KEYWORDS: dict[str, list[str]] = {
     "research": ["paper", "research", "arxiv", "论文", "study", "experiment"],
@@ -55,16 +70,17 @@ def _is_ai_related(article: Article) -> bool:
     title = clean_html_tags(article.title).lower()
     summary = clean_html_tags(article.summary).lower()
     source_lower = article.source.lower()
+    text = f"{title} {summary}"
 
-    if any(s in source_lower for s in _FULL_SITE_SOURCES):
-        if is_low_signal_title(article.title):
-            return False
-        text = f"{title} {summary}"
-        title_hits = sum(1 for kw in _AI_KEYWORDS if kw.lower() in title)
-        text_hits = sum(1 for kw in _AI_KEYWORDS if kw.lower() in text)
-        return title_hits >= 1 or text_hits >= 2
+    if is_low_signal_title(article.title):
+        return False
 
-    return True
+    if source_lower in _AI_SPECIALIST_SOURCES:
+        return True
+
+    title_hits = sum(1 for kw in _AI_KEYWORDS if kw.lower() in title)
+    text_hits = sum(1 for kw in _AI_KEYWORDS if kw.lower() in text)
+    return title_hits >= 1 or text_hits >= 2
 
 
 def _categorize(article: Article) -> list[str]:

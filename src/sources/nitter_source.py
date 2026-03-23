@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import asyncio
 import re
+import socket
 import time
 from datetime import datetime, timezone
 import ssl
@@ -92,11 +93,31 @@ class NitterSource(BaseSource):
             )
 
 
-def _make_ssl_ctx() -> ssl.SSLContext:
-    """强制 HTTP/1.1：部分 Nitter 实例不支持 HTTP/2，ALPN 协商失败会导致连接超时。"""
+def _make_ssl_ctx(insecure: bool = False) -> ssl.SSLContext:
+    """强制 HTTP/1.1；必要时允许宽松证书校验以兼容公共 Nitter 镜像。"""
     ctx = ssl.create_default_context()
+    if insecure:
+        ctx.check_hostname = False
+        ctx.verify_mode = ssl.CERT_NONE
     ctx.set_alpn_protocols(["http/1.1"])
     return ctx
+
+
+async def _fetch_url_content(url: str, cfg: Config, insecure_ssl: bool = False) -> bytes:
+    timeout = aiohttp.ClientTimeout(
+        connect=cfg.request_timeout[0],
+        sock_read=cfg.request_timeout[1],
+    )
+    headers = {"User-Agent": cfg.user_agent}
+    connector = aiohttp.TCPConnector(
+        ssl=_make_ssl_ctx(insecure=insecure_ssl),
+        family=socket.AF_INET,
+    )
+
+    async with aiohttp.ClientSession(headers=headers, timeout=timeout, connector=connector, trust_env=True) as session:
+        async with session.get(url) as resp:
+            resp.raise_for_status()
+            return await resp.read()
 
 
 async def _try_one_url(
@@ -107,22 +128,25 @@ async def _try_one_url(
     cfg: Config,
 ) -> list[Article]:
     """抓取单个 Nitter 实例，成功则返回 Article 列表，否则抛出异常。"""
-    timeout = aiohttp.ClientTimeout(
-        connect=cfg.request_timeout[0],
-        sock_read=cfg.request_timeout[1],
-    )
-    headers = {"User-Agent": cfg.user_agent}
-    connector = aiohttp.TCPConnector(ssl=_make_ssl_ctx())
+    last_error: Exception | None = None
+    contents: bytes | None = None
 
-    async with aiohttp.ClientSession(headers=headers, timeout=timeout, connector=connector, trust_env=True) as session:
-        async with session.get(url) as resp:
-            resp.raise_for_status()
-            content = await resp.read()
+    for insecure_ssl in (False, True):
+        try:
+            contents = await _fetch_url_content(url, cfg, insecure_ssl=insecure_ssl)
+            break
+        except Exception as e:
+            last_error = e
+            if insecure_ssl:
+                raise
 
-    if not _looks_like_rss(content):
+    if contents is None:
+        raise last_error or RuntimeError("Nitter 抓取失败")
+
+    if not _looks_like_rss(contents):
         raise ValueError("返回内容不是 RSS/XML")
 
-    feed = feedparser.parse(content)
+    feed = feedparser.parse(contents)
     if not feed.entries:
         raise ValueError("空 feed")
 

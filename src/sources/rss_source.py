@@ -61,12 +61,36 @@ async def _fetch_feed(
         connect=cfg.request_timeout[0],
         sock_read=cfg.request_timeout[1],
     )
-    headers = {"User-Agent": cfg.user_agent}
+    user_agents = [cfg.user_agent]
+    if cfg.user_agent != "Mozilla/5.0":
+        user_agents.append("Mozilla/5.0")
 
-    async with aiohttp.ClientSession(headers=headers, timeout=timeout, trust_env=True) as session:
-        async with session.get(url) as resp:
-            resp.raise_for_status()
-            content = await resp.read()
+    last_error: Exception | None = None
+    content: bytes | None = None
+    for user_agent in user_agents:
+        headers = {
+            "User-Agent": user_agent,
+            "Accept": "application/rss+xml, application/xml, text/xml;q=0.9, */*;q=0.8",
+            "Accept-Language": "zh-CN,zh;q=0.9,en;q=0.8",
+            "Cache-Control": "no-cache",
+        }
+        try:
+            async with aiohttp.ClientSession(headers=headers, timeout=timeout, trust_env=True) as session:
+                async with session.get(url) as resp:
+                    resp.raise_for_status()
+                    content = await resp.read()
+                    break
+        except aiohttp.ClientResponseError as e:
+            last_error = e
+            if e.status != 403 or user_agent == user_agents[-1]:
+                raise
+            logger.info("RSS 抓取 403，使用简洁 User-Agent 重试: %s", source_name)
+        except Exception as e:
+            last_error = e
+            raise
+
+    if content is None:
+        raise last_error or RuntimeError(f"抓取 RSS 失败: {source_name}")
 
     feed = feedparser.parse(content)
     articles: list[Article] = []

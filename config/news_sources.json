@@ -31,7 +31,7 @@
   },
   {
     "name": "OpenAI Blog",
-    "url": "https://openai.com/news/rss",
+    "url": "https://openai.com/news/rss.xml",
     "type": "rss",
     "language": "en"
   },
@@ -55,7 +55,7 @@
   },
   {
     "name": "量子位",
-    "url": "https://www.qbitai.com/feed",
+    "url": "https://qbitai.com/feed",
     "type": "rss",
     "language": "zh"
   },
