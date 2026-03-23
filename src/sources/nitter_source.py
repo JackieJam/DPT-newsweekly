@@ -27,7 +27,10 @@ logger = get_logger(__name__)
 _USERNAME_RE = re.compile(r"nitter\.[^/]+/([^/]+)/rss", re.IGNORECASE)
 _INSTANCE_SCORE: dict[str, int] = {}
 _NITTER_BATCH_SIZE = 2
+_NITTER_FETCH_CONCURRENCY = 3
 _RSS_PREFIXES = (b"<?xml", b"<rss", b"<feed")
+_NITTER_FETCH_LIMITER = asyncio.Semaphore(_NITTER_FETCH_CONCURRENCY)
+_HOST_LIMITERS: dict[str, asyncio.Semaphore] = {}
 
 
 def _extract_username(url: str) -> str | None:
@@ -46,6 +49,12 @@ def _prioritize_urls(urls: list[str]) -> list[str]:
 def _looks_like_rss(content: bytes) -> bool:
     head = content.lstrip().lower()[:128]
     return any(head.startswith(prefix) for prefix in _RSS_PREFIXES)
+
+
+def _host_limiter(host: str) -> asyncio.Semaphore:
+    if host not in _HOST_LIMITERS:
+        _HOST_LIMITERS[host] = asyncio.Semaphore(1)
+    return _HOST_LIMITERS[host]
 
 
 class NitterSource(BaseSource):
@@ -70,13 +79,14 @@ class NitterSource(BaseSource):
             urls = [source_config.url]
 
         try:
-            articles = await _race_fetch(
-                urls=urls,
-                source_name=source_config.name,
-                source_type=source_config.type,
-                language=source_config.language,
-                cfg=cfg,
-            )
+            async with _NITTER_FETCH_LIMITER:
+                articles = await _race_fetch(
+                    urls=urls,
+                    source_name=source_config.name,
+                    source_type=source_config.type,
+                    language=source_config.language,
+                    cfg=cfg,
+                )
             return FetchResult(
                 source_name=source_config.name,
                 articles=articles,
@@ -104,9 +114,10 @@ def _make_ssl_ctx(insecure: bool = False) -> ssl.SSLContext:
 
 
 async def _fetch_url_content(url: str, cfg: Config, insecure_ssl: bool = False) -> bytes:
+    host = _instance_host(url)
     timeout = aiohttp.ClientTimeout(
-        connect=cfg.request_timeout[0],
-        sock_read=cfg.request_timeout[1],
+        connect=min(cfg.request_timeout[0], 4),
+        sock_read=min(cfg.request_timeout[1], 8),
     )
     headers = {"User-Agent": cfg.user_agent}
     connector = aiohttp.TCPConnector(
@@ -114,10 +125,11 @@ async def _fetch_url_content(url: str, cfg: Config, insecure_ssl: bool = False) 
         family=socket.AF_INET,
     )
 
-    async with aiohttp.ClientSession(headers=headers, timeout=timeout, connector=connector, trust_env=True) as session:
-        async with session.get(url) as resp:
-            resp.raise_for_status()
-            return await resp.read()
+    async with _host_limiter(host):
+        async with aiohttp.ClientSession(headers=headers, timeout=timeout, connector=connector, trust_env=True) as session:
+            async with session.get(url) as resp:
+                resp.raise_for_status()
+                return await resp.read()
 
 
 async def _try_one_url(
