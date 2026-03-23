@@ -354,7 +354,7 @@ SORT date DESC
 ## 常见问题
 
 **Q：Nitter 抓取为空？**
-Nitter 实例可用性不稳定，可在 `config/nitter_instances.json` 中更换实例。当前只有 `nitter.net` 返回有效数据。
+Nitter 实例可用性波动很大。项目会优先尝试 `config/nitter_instances.json` 中靠前的实例，并自动跳过“返回 200 但不是 RSS”的假站点页面；如果整批实例都失效，请更新该文件中的镜像列表。
 
 **Q：PDF 中文乱码？**
 Ubuntu 需安装中文字体：

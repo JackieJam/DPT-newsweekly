@@ -9,8 +9,8 @@ import asyncio
 import re
 import time
 from datetime import datetime, timezone
-
 import ssl
+from urllib.parse import urlparse
 
 import aiohttp
 import feedparser
@@ -24,11 +24,27 @@ from src.utils.url import normalize_external_link, normalize_social_links_in_tex
 logger = get_logger(__name__)
 
 _USERNAME_RE = re.compile(r"nitter\.[^/]+/([^/]+)/rss", re.IGNORECASE)
+_INSTANCE_SCORE: dict[str, int] = {}
+_NITTER_BATCH_SIZE = 2
+_RSS_PREFIXES = (b"<?xml", b"<rss", b"<feed")
 
 
 def _extract_username(url: str) -> str | None:
     m = _USERNAME_RE.search(url)
     return m.group(1) if m else None
+
+
+def _instance_host(url: str) -> str:
+    return urlparse(url).netloc or url
+
+
+def _prioritize_urls(urls: list[str]) -> list[str]:
+    return sorted(urls, key=lambda url: _INSTANCE_SCORE.get(_instance_host(url), 0), reverse=True)
+
+
+def _looks_like_rss(content: bytes) -> bool:
+    head = content.lstrip().lower()[:128]
+    return any(head.startswith(prefix) for prefix in _RSS_PREFIXES)
 
 
 class NitterSource(BaseSource):
@@ -103,6 +119,9 @@ async def _try_one_url(
             resp.raise_for_status()
             content = await resp.read()
 
+    if not _looks_like_rss(content):
+        raise ValueError("返回内容不是 RSS/XML")
+
     feed = feedparser.parse(content)
     if not feed.entries:
         raise ValueError("空 feed")
@@ -144,31 +163,42 @@ async def _race_fetch(
     language: str,
     cfg: Config,
 ) -> list[Article]:
-    """同时向所有 Nitter 实例发请求，取最快成功者，其余取消。"""
+    """按小批量竞速 Nitter 实例，减少瞬时并发并优先复用成功镜像。"""
     loop = asyncio.get_event_loop()
-    tasks = {
-        loop.create_task(
-            _try_one_url(url, source_name, source_type, language, cfg),
-            name=url,
-        )
-        for url in urls
-    }
+    ordered_urls = _prioritize_urls(urls)
+    failures: list[str] = []
 
-    pending = set(tasks)
-    result: list[Article] = []
+    for start in range(0, len(ordered_urls), _NITTER_BATCH_SIZE):
+        batch = ordered_urls[start:start + _NITTER_BATCH_SIZE]
+        tasks = {
+            loop.create_task(
+                _try_one_url(url, source_name, source_type, language, cfg),
+                name=url,
+            )
+            for url in batch
+        }
+        pending = set(tasks)
 
-    while pending:
-        done, pending = await asyncio.wait(pending, return_when=asyncio.FIRST_COMPLETED)
-        for task in done:
-            exc = task.exception()
-            if exc is None:
-                result = task.result()
-                # 取消剩余任务
-                for t in pending:
-                    t.cancel()
-                logger.info("Nitter 竞速成功: %s (%d 篇)", source_name, len(result))
-                return result
-            else:
-                logger.debug("Nitter 实例失败 [%s]: %s", task.get_name(), exc)
+        while pending:
+            done, pending = await asyncio.wait(pending, return_when=asyncio.FIRST_COMPLETED)
+            for task in done:
+                url = task.get_name()
+                host = _instance_host(url)
+                exc = task.exception()
+                if exc is None:
+                    result = task.result()
+                    _INSTANCE_SCORE[host] = _INSTANCE_SCORE.get(host, 0) + 2
+                    for t in pending:
+                        t.cancel()
+                    logger.info("Nitter 竞速成功: %s via %s (%d 篇)", source_name, host, len(result))
+                    return result
 
-    raise RuntimeError(f"所有 Nitter 实例均失败: {source_name}")
+                _INSTANCE_SCORE[host] = _INSTANCE_SCORE.get(host, 0) - 1
+                short_err = str(exc).strip().replace("\n", " ")
+                failures.append(f"{host}: {short_err[:80]}")
+                logger.debug("Nitter 实例失败 [%s]: %s", url, exc)
+
+        # 当前批次全部失败后，再继续下一批
+
+    details = "; ".join(failures[:4]) if failures else "无可用实例"
+    raise RuntimeError(f"所有 Nitter 实例均失败: {source_name} | {details}")
