@@ -36,6 +36,7 @@ def load_config(project_root: Path | None = None) -> Config:
     llm_api = llm.get("api", {})          # [llm.api] 子表
     fetch = toml.get("fetch", {})
     pipeline = toml.get("pipeline", {})
+    x_cfg = toml.get("x", {})
     email = toml.get("email", {})
     paths = toml.get("paths", {})
 
@@ -85,6 +86,9 @@ def load_config(project_root: Path | None = None) -> Config:
         jaccard_llm_threshold_low=pipeline.get("jaccard_llm_threshold_low", 0.4),
         # Nitter
         nitter_instances=nitter_instances,
+        x_rss_base_url=os.environ.get("X_RSS_BASE_URL", x_cfg.get("rss_base_url", "")),
+        x_rss_path_template=os.environ.get("X_RSS_PATH_TEMPLATE", x_cfg.get("rss_path_template", "/twitter/user/{username}")),
+        x_rss_probe_username=os.environ.get("X_RSS_PROBE_USERNAME", x_cfg.get("probe_username", "OpenAI")),
         # Email
         smtp_server=email.get("smtp_server", "smtp.qq.com"),
         smtp_port=int(email.get("smtp_port", 465)),

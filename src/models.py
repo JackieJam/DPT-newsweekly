@@ -92,6 +92,7 @@ class SourceConfig(BaseModel):
     url: str
     type: SourceType
     language: str = "en"
+    username: Optional[str] = None
 
 
 # ---------------------------------------------------------------------------
@@ -129,6 +130,9 @@ class Config(BaseModel):
 
     # Nitter
     nitter_instances: list[str] = Field(default_factory=list)
+    x_rss_base_url: str = ""
+    x_rss_path_template: str = "/twitter/user/{username}"
+    x_rss_probe_username: str = "OpenAI"
 
     # Email
     smtp_server: str = "smtp.qq.com"

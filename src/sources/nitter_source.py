@@ -31,11 +31,28 @@ _NITTER_FETCH_CONCURRENCY = 3
 _RSS_PREFIXES = (b"<?xml", b"<rss", b"<feed")
 _NITTER_FETCH_LIMITER = asyncio.Semaphore(_NITTER_FETCH_CONCURRENCY)
 _HOST_LIMITERS: dict[str, asyncio.Semaphore] = {}
+_DISCOVER_LOCK = asyncio.Lock()
+_DISCOVERED_INSTANCES: list[str] | None = None
 
 
 def _extract_username(url: str) -> str | None:
     m = _USERNAME_RE.search(url)
     return m.group(1) if m else None
+
+
+def _build_external_x_feed_url(cfg: Config, username: str) -> str:
+    base = cfg.x_rss_base_url.rstrip("/")
+    path = cfg.x_rss_path_template.format(username=username)
+    if not path.startswith("/"):
+        path = f"/{path}"
+    return f"{base}{path}"
+
+
+def _is_external_x_feed_url(url: str, cfg: Config) -> bool:
+    if not cfg.x_rss_base_url:
+        return False
+    base = cfg.x_rss_base_url.rstrip("/")
+    return url == base or url.startswith(f"{base}/")
 
 
 def _instance_host(url: str) -> str:
@@ -63,7 +80,7 @@ class NitterSource(BaseSource):
 
     async def fetch(self, source_config: SourceConfig, cfg: Config) -> FetchResult:
         start = time.monotonic()
-        username = _extract_username(source_config.url)
+        username = source_config.username or _extract_username(source_config.url)
 
         if not username:
             return FetchResult(
@@ -74,9 +91,12 @@ class NitterSource(BaseSource):
                 duration=time.monotonic() - start,
             )
 
-        urls = [f"https://{inst}/{username}/rss" for inst in cfg.nitter_instances]
-        if not urls:
-            urls = [source_config.url]
+        if cfg.x_rss_base_url:
+            urls = [_build_external_x_feed_url(cfg, username)]
+        else:
+            urls = [f"https://{inst}/{username}/rss" for inst in cfg.nitter_instances]
+            if not urls:
+                urls = [source_config.url]
 
         try:
             async with _NITTER_FETCH_LIMITER:
@@ -115,9 +135,10 @@ def _make_ssl_ctx(insecure: bool = False) -> ssl.SSLContext:
 
 async def _fetch_url_content(url: str, cfg: Config, insecure_ssl: bool = False) -> bytes:
     host = _instance_host(url)
+    is_external_backend = _is_external_x_feed_url(url, cfg)
     timeout = aiohttp.ClientTimeout(
-        connect=min(cfg.request_timeout[0], 4),
-        sock_read=min(cfg.request_timeout[1], 8),
+        connect=cfg.request_timeout[0] if is_external_backend else min(cfg.request_timeout[0], 4),
+        sock_read=cfg.request_timeout[1] if is_external_backend else min(cfg.request_timeout[1], 8),
     )
     headers = {"User-Agent": cfg.user_agent}
     connector = aiohttp.TCPConnector(
@@ -130,6 +151,91 @@ async def _fetch_url_content(url: str, cfg: Config, insecure_ssl: bool = False) 
             async with session.get(url) as resp:
                 resp.raise_for_status()
                 return await resp.read()
+
+
+async def _probe_instance(instance: str, cfg: Config, sample_username: str = "OpenAI") -> bool:
+    url = f"https://{instance}/{sample_username}/rss"
+    timeout = aiohttp.ClientTimeout(connect=2, sock_read=4)
+    headers = {"User-Agent": "Mozilla/5.0"}
+    host = _instance_host(url)
+
+    for insecure_ssl in (False, True):
+        try:
+            connector = aiohttp.TCPConnector(
+                ssl=_make_ssl_ctx(insecure=insecure_ssl),
+                family=socket.AF_INET,
+            )
+            async with _host_limiter(host):
+                async with aiohttp.ClientSession(headers=headers, timeout=timeout, connector=connector, trust_env=True) as session:
+                    async with session.get(url) as resp:
+                        resp.raise_for_status()
+                        content = await resp.read()
+            if _looks_like_rss(content):
+                feed = feedparser.parse(content)
+                return bool(feed.entries)
+        except Exception:
+            continue
+    return False
+
+
+async def discover_nitter_instances(cfg: Config, sample_username: str = "OpenAI") -> list[str]:
+    """预检当前机器可用的 Nitter 实例，避免每个账号重复超时。"""
+    global _DISCOVERED_INSTANCES
+
+    async with _DISCOVER_LOCK:
+        if _DISCOVERED_INSTANCES is not None:
+            return list(_DISCOVERED_INSTANCES)
+
+        if not cfg.nitter_instances:
+            _DISCOVERED_INSTANCES = []
+            return []
+
+        async def _probe_with_instance(instance: str) -> tuple[str, bool]:
+            return instance, await _probe_instance(instance, cfg, sample_username=sample_username)
+
+        working: list[str] = []
+        tasks = [
+            asyncio.create_task(_probe_with_instance(instance))
+            for instance in cfg.nitter_instances
+        ]
+        for task in asyncio.as_completed(tasks):
+            try:
+                instance, ok = await task
+                if ok:
+                    working.append(instance)
+            except Exception:
+                continue
+
+        # 保持原配置顺序，只保留可用实例
+        _DISCOVERED_INSTANCES = [instance for instance in cfg.nitter_instances if instance in working]
+        return list(_DISCOVERED_INSTANCES)
+
+
+async def probe_x_feed_backend(cfg: Config) -> tuple[bool, str]:
+    """预检当前配置下的 X 源抓取后端。"""
+    sample_username = cfg.x_rss_probe_username or "OpenAI"
+
+    if cfg.x_rss_base_url:
+        url = _build_external_x_feed_url(cfg, sample_username)
+        try:
+            contents = await _fetch_url_content(url, cfg, insecure_ssl=False)
+        except Exception:
+            try:
+                contents = await _fetch_url_content(url, cfg, insecure_ssl=True)
+            except Exception as e:
+                return False, f"外部 X RSS 后端不可用: {e}"
+
+        if not _looks_like_rss(contents):
+            return False, "外部 X RSS 后端返回内容不是 RSS/XML"
+        feed = feedparser.parse(contents)
+        if not feed.entries:
+            return False, "外部 X RSS 后端返回空 feed"
+        return True, f"external:{cfg.x_rss_base_url}"
+
+    working = await discover_nitter_instances(cfg, sample_username=sample_username)
+    if working:
+        return True, ", ".join(working)
+    return False, "当前机器无法连通任何 Nitter 实例"
 
 
 async def _try_one_url(

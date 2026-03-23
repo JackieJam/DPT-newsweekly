@@ -11,7 +11,7 @@ from pathlib import Path
 
 from src.models import Article, Config, SourceConfig, SourceType
 from src.sources.base import BaseSource, FetchResult
-from src.sources.nitter_source import NitterSource
+from src.sources.nitter_source import NitterSource, discover_nitter_instances, probe_x_feed_backend
 from src.sources.rss_source import RSSSource
 from src.utils.logging import get_logger
 
@@ -34,6 +34,7 @@ def _load_sources(config_dir: Path) -> list[SourceConfig]:
                         url=item["url"],
                         type=SourceType(item.get("type", "rss")),
                         language=item.get("language", "en"),
+                        username=item.get("username"),
                     )
                     sources.append(sc)
                 except Exception as e:
@@ -62,6 +63,20 @@ async def fetch_all(cfg: Config) -> list[Article]:
     """并发抓取所有数据源，返回去时间排序的 Article 列表。"""
     config_dir = cfg.project_root / "config"
     sources = _load_sources(config_dir)
+
+    x_sources = [s for s in sources if s.type == SourceType.x_rss]
+    if x_sources:
+        ok, detail = await probe_x_feed_backend(cfg)
+        if ok and cfg.x_rss_base_url:
+            logger.info("X RSS 后端预检通过：%s", detail)
+        elif ok:
+            working_instances = await discover_nitter_instances(cfg)
+            cfg.nitter_instances = working_instances
+            logger.info("Nitter 预检通过：%d 个可用实例：%s", len(working_instances), ", ".join(working_instances))
+        else:
+            logger.warning("X/Twitter 预检失败：%s，已跳过全部 X/Twitter 源", detail)
+            sources = [s for s in sources if s.type != SourceType.x_rss]
+
     sem = asyncio.Semaphore(cfg.max_concurrent)
 
     tasks = [_fetch_one(sc, cfg, sem) for sc in sources]

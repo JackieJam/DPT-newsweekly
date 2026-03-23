@@ -4,7 +4,7 @@
 
 ## 功能概览
 
-- **39 个数据源**：17 个 RSS 源（中英文）+ 22 个 X 账号（通过 Nitter 抓取）
+- **39 个数据源**：17 个 RSS 源（中英文）+ 22 个 X 账号（通过 Nitter 或外部 X RSS 后端抓取）
 - **五阶段 Pipeline**：抓取 → 清洗去重 → LLM 分析 → 精华润色 → PDF/Markdown 报告
 - **双 LLM 模式**：本地 Ollama（macOS/有 GPU）或云端 API（DeepSeek，适合 Ubuntu 无 GPU）
 - **报告更稳健**：主榜优先可信来源与 AI 强相关事件，自动区分“全球主榜 / 中国 AI 观察”
@@ -60,6 +60,12 @@ LLM_BACKEND=api
 LLM_API_KEY=sk-xxxxxxxxxxxxxxxx
 LLM_API_BASE_URL=https://api.deepseek.com/v1
 LLM_API_MODEL=deepseek-chat
+
+# 可选但推荐：把 X/Twitter 改走你自己的 RSSHub
+# 同机 Ubuntu 部署时直接写本机地址即可
+# X_RSS_BASE_URL=http://127.0.0.1:1200
+# X_RSS_PATH_TEMPLATE=/twitter/user/{username}
+# X_RSS_PROBE_USERNAME=OpenAI
 ```
 
 > QQ/Foxmail 授权码：登录 → 设置 → 账户 → POP3/SMTP 服务 → 开启并生成授权码
@@ -72,6 +78,85 @@ cd ~/AINews-Ubuntu-
 ```
 
 首次运行会自动安装 Python 依赖（约 30 秒）。完整流程约 **20–35 分钟**。
+
+---
+
+## 方案 1：自建 RSSHub（推荐保住 X/Twitter 信号）
+
+如果你的 Ubuntu 机器对公共 Nitter 镜像经常 timeout / 403，建议直接切到仓库内置的 RSSHub 方案。项目代码已经支持外部 X RSS 后端，你只需要：
+
+1. 启动 `deploy/rsshub/` 里的 RSSHub
+2. 在项目根目录 `.env` 里填写 `X_RSS_*`
+3. 继续使用原来的 `uv run main.py ...` 或 `systemd` 定时任务
+
+### 第一步：准备 RSSHub 容器配置
+
+前提：Ubuntu 已安装 Docker Engine 和 Compose Plugin。
+
+```bash
+cd ~/AINews-Ubuntu-/deploy/rsshub
+cp .env.example .env
+nano .env
+```
+
+最少先填这一个：
+
+```env
+TWITTER_AUTH_TOKEN=你的_X_auth_token
+```
+
+如果你的 X 账号启用了额外验证，或只填 `TWITTER_AUTH_TOKEN` 后 RSSHub 仍报认证错误，再补：
+
+```env
+TWITTER_USERNAME=你的登录名
+TWITTER_PASSWORD=你的登录密码
+TWITTER_AUTHENTICATION_SECRET=你的_2FA_secret
+```
+
+### 第二步：启动 RSSHub
+
+```bash
+cd ~/AINews-Ubuntu-/deploy/rsshub
+docker compose up -d
+docker compose ps
+curl -f http://127.0.0.1:1200/healthz
+curl -f http://127.0.0.1:1200/twitter/user/OpenAI | head
+```
+
+如果上面最后一条能看到 XML / RSS 内容头部，说明 RSSHub 基本可用。
+
+### 第三步：把本项目切到外部 X RSS 后端
+
+编辑项目根目录 `.env`：
+
+```bash
+nano ~/AINews-Ubuntu-/.env
+```
+
+加入这三项：
+
+```env
+X_RSS_BASE_URL=http://127.0.0.1:1200
+X_RSS_PATH_TEMPLATE=/twitter/user/{username}
+X_RSS_PROBE_USERNAME=OpenAI
+```
+
+如果你在 RSSHub 那边启用了 `ACCESS_KEY`，把路径模板改成带查询参数的版本：
+
+```env
+X_RSS_PATH_TEMPLATE=/twitter/user/{username}?key=你的_ACCESS_KEY
+```
+
+### 第四步：验证项目侧是否接通
+
+```bash
+cd ~/AINews-Ubuntu-
+uv run main.py --days 1 --skip-email
+```
+
+日志里如果出现 “`X RSS 后端预检通过`”，就说明项目已经不再依赖公共 Nitter。
+
+> `systemd` 不需要改单独的环境变量加载逻辑。因为本项目启动时会从工作目录自动读取项目根 `.env`，所以你原有的 `uv run main.py ...` 和 timer/service 命令可以保持不变。
 
 ---
 
@@ -280,9 +365,11 @@ max_article_age_days = 7   # 默认时效窗口（可被 --days 参数覆盖）
 | Microsoft AI Blog、NVIDIA Blog、AWS Machine Learning Blog、Stanford AI Lab Blog | EN |
 | 36kr、量子位、雷锋网、虎嗅科技 | ZH |
 
-### X 账号（22 个，通过 Nitter 抓取）
+### X 账号（22 个，可通过 Nitter 或外部 X RSS 后端抓取）
 
 Andrej Karpathy、Sam Altman、Greg Brockman、Yann LeCun、Andrew Ng、Fei-Fei Li、Demis Hassabis、OpenAI、Anthropic AI、Hugging Face 等 22 个账号
+
+建议在 `config/x_sources.json` 中保留 `username` 字段。这样切换到外部 RSSHub 时，不必再依赖 `url` 里的 Nitter 域名结构。
 
 **新增数据源：**
 
@@ -291,7 +378,7 @@ Andrej Karpathy、Sam Altman、Greg Brockman、Yann LeCun、Andrew Ng、Fei-Fei 
 {"name": "来源名称", "url": "https://...", "type": "rss", "language": "zh"}
 
 // config/x_sources.json（X 账号）
-{"name": "用户名", "url": "https://nitter.net/用户名/rss", "type": "x_rss", "language": "zh"}
+{"name": "用户名", "username": "用户名", "url": "https://nitter.net/用户名/rss", "type": "x_rss", "language": "zh"}
 ```
 
 ---
@@ -329,7 +416,8 @@ SORT date DESC
 ├── .env.example               # 配置模板
 ├── deploy/
 │   ├── ai-daily.service       # systemd service 文件
-│   └── ai-daily.timer         # systemd timer 文件
+│   ├── ai-daily.timer         # systemd timer 文件
+│   └── rsshub/                # RSSHub 最小部署模板
 ├── config/
 │   ├── settings.toml          # 非机密参数
 │   ├── news_sources.json      # 17 个 RSS 源
@@ -354,7 +442,18 @@ SORT date DESC
 ## 常见问题
 
 **Q：Nitter 抓取为空？**
-Nitter 实例可用性波动很大。项目会优先尝试 `config/nitter_instances.json` 中靠前的实例，并自动跳过“返回 200 但不是 RSS”的假站点页面；如果整批实例都失效，请更新该文件中的镜像列表。
+Nitter 实例可用性波动很大。项目启动时会先预检 `config/nitter_instances.json` 中的镜像，并自动跳过“返回 200 但不是 RSS”的假站点页面；如果当前机器一个实例都连不通，会整批跳过 X/Twitter 源，避免主流程长时间卡住。
+
+**Q：我不想丢 X/Twitter 这个信号源怎么办？**
+建议切到自建 RSS 后端，而不是继续依赖公共 Nitter。项目现已支持通过环境变量把 `x_sources.json` 中的账号直接改走外部 RSS 服务：
+
+```env
+X_RSS_BASE_URL=http://127.0.0.1:1200
+X_RSS_PATH_TEMPLATE=/twitter/user/{username}
+X_RSS_PROBE_USERNAME=OpenAI
+```
+
+同机 Ubuntu 最简单的做法是直接用仓库里的 `deploy/rsshub/` 启动本地 RSSHub。这样 `x_sources.json` 和 `main.py` 都不用改，定时任务也不用改；只要你的 RSSHub 或私有代理可用，项目会在启动时先做预检，再抓取对应账号。
 
 **Q：PDF 中文乱码？**
 Ubuntu 需安装中文字体：
