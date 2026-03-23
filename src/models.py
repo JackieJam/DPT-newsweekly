@@ -70,7 +70,8 @@ class ArticleAnalysis(BaseModel):
 
     @model_validator(mode="after")
     def validate_refined_format(self) -> "ArticleAnalysis":
-        if self.refined_summary and "【核心突破】" not in self.refined_summary:
+        valid_labels = ("【核心突破】", "【事件摘要】")
+        if self.refined_summary and not any(label in self.refined_summary for label in valid_labels):
             self.refined_summary = None
         return self
 

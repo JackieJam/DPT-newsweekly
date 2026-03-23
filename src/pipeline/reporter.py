@@ -9,6 +9,7 @@ from collections import defaultdict
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Optional
+from urllib.parse import urlparse
 
 from src.llm.ollama_client import chat_json
 from src.models import AnalyzedArticle, Config
@@ -23,6 +24,38 @@ from src.utils.text import (
 )
 
 logger = get_logger(__name__)
+
+_SOURCE_PRIORITY: dict[str, int] = {
+    "OpenAI Blog": 10,
+    "Google DeepMind Blog": 10,
+    "Google AI Blog": 10,
+    "Microsoft AI Blog": 9,
+    "NVIDIA Blog": 9,
+    "AWS Machine Learning Blog": 9,
+    "The Verge AI": 8,
+    "TechCrunch AI": 8,
+    "MIT Technology Review AI": 8,
+    "VentureBeat AI": 7,
+    "Wired": 6,
+    "ArXiv cs.AI": 6,
+    "Stanford AI Lab Blog": 6,
+    "36kr": 4,
+    "量子位": 4,
+    "雷锋网": 4,
+    "虎嗅科技": 4,
+}
+
+_LOCAL_CHINA_SOURCES = {"36kr", "量子位", "雷锋网", "虎嗅科技"}
+_GLOBAL_ENTITY_HINTS = {
+    "openai", "anthropic", "google", "deepmind", "microsoft", "meta",
+    "amazon", "aws", "nvidia", "tesla", "xai", "apple",
+}
+_AI_PURITY_TERMS = (
+    "ai", "artificial intelligence", "llm", "model", "models", "agent", "agents",
+    "copilot", "chatgpt", "claude", "gemini", "openai", "anthropic", "deepmind",
+    "multimodal", "robot", "robotics", "芯片", "模型", "多模态", "智能体", "机器人",
+    "自动驾驶", "生成式", "人工智能",
+)
 
 
 # ---------------------------------------------------------------------------
@@ -40,52 +73,141 @@ def _story_ai_signal(article: AnalyzedArticle) -> int:
     return signal
 
 
-def select_top_stories(
-    articles: list[AnalyzedArticle],
-    limit: int = 10,
-    max_per_source: int = 2,
-    max_age_days: int = 7,
-) -> list[AnalyzedArticle]:
-    from datetime import timedelta
-    from src.utils.date import parse_datetime
+def _published_ref(article: AnalyzedArticle) -> datetime:
+    ref_dt = article.published_at or article.fetched_at
+    if ref_dt is None:
+        return datetime.min.replace(tzinfo=timezone.utc)
+    if ref_dt.tzinfo is None:
+        return ref_dt.replace(tzinfo=timezone.utc)
+    return ref_dt
 
-    cutoff = datetime.now(timezone.utc) - timedelta(days=max_age_days)
 
-    sorted_arts = sorted(
-        articles,
-        key=lambda a: (
-            a.analysis.quality_score,
-            _story_ai_signal(a),
-            parse_datetime(str(a.published_at) if a.published_at else None) or datetime.min.replace(tzinfo=timezone.utc),
-        ),
-        reverse=True,
+def _source_priority(article: AnalyzedArticle) -> int:
+    base = _SOURCE_PRIORITY.get(article.source, 5)
+    if article.source_type.value == "x_rss":
+        base = max(base - 3, 1)
+    return base
+
+
+def _has_global_entity(article: AnalyzedArticle) -> bool:
+    analysis = article.analysis
+    entities = analysis.entities.get("companies", []) + analysis.entities.get("products", [])
+    haystack = " ".join(entities + [article.title, article.summary]).lower()
+    return any(hint in haystack for hint in _GLOBAL_ENTITY_HINTS)
+
+
+def _is_ai_pure_story(article: AnalyzedArticle) -> bool:
+    analysis = article.analysis
+    signal_count = 0
+    if analysis.ai_subfields:
+        signal_count += 2
+    if analysis.keywords:
+        signal_count += 1
+    if analysis.entities.get("products"):
+        signal_count += 1
+    if analysis.entities.get("companies"):
+        signal_count += 1
+    text = f"{article.title} {article.summary}".lower()
+    if any(term in text for term in _AI_PURITY_TERMS):
+        signal_count += 1
+    return signal_count >= 2
+
+
+def _is_china_watch_candidate(article: AnalyzedArticle) -> bool:
+    return article.language == "zh" and article.source in _LOCAL_CHINA_SOURCES and not _has_global_entity(article)
+
+
+def _recency_bonus(article: AnalyzedArticle) -> int:
+    age_hours = max((datetime.now(timezone.utc) - _published_ref(article)).total_seconds() / 3600, 0)
+    return max(0, int(24 - min(age_hours, 24)))
+
+
+def _selection_score(article: AnalyzedArticle) -> int:
+    return (
+        article.analysis.quality_score * 10
+        + _source_priority(article) * 8
+        + _story_ai_signal(article) * 4
+        + min(article.heat_index, 4) * 3
+        + _recency_bonus(article)
     )
 
+
+def _is_story_eligible(article: AnalyzedArticle, cutoff: datetime) -> bool:
+    if is_low_signal_title(article.title):
+        return False
+    if _story_ai_signal(article) < 2:
+        return False
+    if article.analysis.quality_score <= 55:
+        return False
+    if not _is_ai_pure_story(article):
+        return False
+    if _published_ref(article) < cutoff:
+        return False
+    return True
+
+
+def _select_pool(
+    articles: list[AnalyzedArticle],
+    limit: int,
+    max_per_source: int,
+) -> list[AnalyzedArticle]:
     selected: list[AnalyzedArticle] = []
     source_counts: dict[str, int] = defaultdict(int)
-
+    sorted_arts = sorted(
+        articles,
+        key=lambda a: (_selection_score(a), _published_ref(a)),
+        reverse=True,
+    )
     for art in sorted_arts:
-        if is_low_signal_title(art.title):
-            continue
-        if _story_ai_signal(art) < 2:
-            continue
-        # 只选 LLM 分析过的文章（score > 55），启发式层文章缺中文标题和摘要质量不足
-        if art.analysis.quality_score <= 55:
-            continue
-        # 按 published_at 过滤旧文（回退到 fetched_at）
-        ref_dt = art.published_at or art.fetched_at
-        if ref_dt:
-            if ref_dt.tzinfo is None:
-                ref_dt = ref_dt.replace(tzinfo=timezone.utc)
-            if ref_dt < cutoff:
-                continue
         if source_counts[art.source] >= max_per_source:
             continue
         selected.append(art)
         source_counts[art.source] += 1
         if len(selected) >= limit:
             break
+    return selected
 
+
+def select_report_sections(
+    articles: list[AnalyzedArticle],
+    limit: int = 10,
+    max_per_source: int = 2,
+    max_age_days: int = 7,
+    china_watch_limit: int = 3,
+) -> tuple[list[AnalyzedArticle], list[AnalyzedArticle]]:
+    from datetime import timedelta
+
+    cutoff = datetime.now(timezone.utc) - timedelta(days=max_age_days)
+    eligible = [art for art in articles if _is_story_eligible(art, cutoff)]
+
+    lead_pool = [art for art in eligible if not _is_china_watch_candidate(art)]
+    china_pool = [art for art in eligible if _is_china_watch_candidate(art)]
+
+    china_cap = min(china_watch_limit, max(limit - 1, 0))
+    china_watch = _select_pool(china_pool, limit=china_cap, max_per_source=1) if china_cap > 0 else []
+    lead_limit = max(limit - len(china_watch), 0)
+    lead_articles = _select_pool(lead_pool, limit=lead_limit, max_per_source=max_per_source)
+
+    if not lead_articles and china_watch:
+        lead_articles = china_watch[:limit]
+        china_watch = china_watch[limit:]
+
+    return lead_articles, china_watch
+
+
+def select_top_stories(
+    articles: list[AnalyzedArticle],
+    limit: int = 10,
+    max_per_source: int = 2,
+    max_age_days: int = 7,
+) -> list[AnalyzedArticle]:
+    selected, _ = select_report_sections(
+        articles,
+        limit=limit,
+        max_per_source=max_per_source,
+        max_age_days=max_age_days,
+        china_watch_limit=0,
+    )
     return selected
 
 
@@ -189,6 +311,23 @@ def _get_source_icon(article: AnalyzedArticle) -> str:
     return ""
 
 
+def _format_pub_meta(article: AnalyzedArticle) -> str:
+    ref_dt = article.published_at or article.fetched_at
+    if not ref_dt:
+        return "时间未知"
+    if ref_dt.tzinfo is None:
+        ref_dt = ref_dt.replace(tzinfo=timezone.utc)
+    return ref_dt.strftime("%Y-%m-%d %H:%M %Z")
+
+
+def _source_domain(article: AnalyzedArticle) -> str:
+    try:
+        host = urlparse(article.link).netloc.lower()
+    except Exception:
+        host = ""
+    return host.removeprefix("www.") or article.source.lower()
+
+
 # ---------------------------------------------------------------------------
 # HTML 模板
 # ---------------------------------------------------------------------------
@@ -205,7 +344,7 @@ _INSIGHT_PROMPT = """\
 
 请输出一段"今日行业洞察"：
 {{
-  "insight": "2-3句话，共100-150汉字。从宏观叙事视角将上述新闻串联，提炼今日AI行业的核心叙事主线。要求：①具体提及至少一个代表性事件、公司或数字；②做出有判断力的论断，说明这些动态对行业格局的影响；③语言凝练有力，避免空洞套话。"
+  "insight": "2-3句话，共90-140汉字。从宏观视角串联这些新闻，提炼今日AI行业主线。要求：①至少提及一个明确事件、公司或数字；②只基于已提供新闻做审慎判断，不得引入未提及事实；③避免“重塑格局、颠覆行业”等夸张表述。"
 }}"""
 
 
@@ -285,7 +424,14 @@ def generate_html(
     """用 Jinja2 渲染 HTML 报告。"""
     from jinja2 import Environment, FileSystemLoader, select_autoescape
 
-    top_articles = select_top_stories(analysis_data, limit=top_n, max_per_source=2, max_age_days=max_age_days)
+    lead_articles, china_watch = select_report_sections(
+        analysis_data,
+        limit=top_n,
+        max_per_source=2,
+        max_age_days=max_age_days,
+        china_watch_limit=min(3, top_n),
+    )
+    displayed_articles = lead_articles + china_watch
 
     sentiment_text_map = {
         "positive": ("↑ 正向", "#10b981"),
@@ -293,25 +439,26 @@ def generate_html(
         "negative": ("↓ 负向", "#ef4444"),
     }
 
-    articles_ctx = []
-    for article in top_articles:
+    def _article_ctx(article: AnalyzedArticle) -> dict:
         title, _ = get_display_title(article, max_length=100)
         sent_text, sent_color = sentiment_text_map.get(article.analysis.sentiment, ("→ 中性", "#f59e0b"))
-        pub_dt = article.published_at or article.fetched_at
-        articles_ctx.append({
+        return {
             "title":      clean_html_tags(title),
             "link":       article.link,
             "icon":       _get_source_icon(article),
             "source":     article.source,
-            "pub_str":    pub_dt.strftime("%Y-%m-%d") if pub_dt else "日期未知",
+            "source_domain": _source_domain(article),
+            "pub_str":    _format_pub_meta(article),
             "sent_text":  sent_text,
             "sent_color": sent_color,
             "score":      article.analysis.quality_score,
             "brief_html": _format_brief_html(build_brief(article)),
             "keywords":   article.analysis.keywords[:3],
-        })
+        }
 
-    source_stats = _build_source_stats(analysis_data, top_articles)
+    source_stats = _build_source_stats(analysis_data, displayed_articles)
+    lead_ctx = [_article_ctx(article) for article in lead_articles]
+    china_ctx = [_article_ctx(article) for article in china_watch]
 
     templates_dir = Path(__file__).parent.parent / "templates"
     env = Environment(
@@ -321,9 +468,11 @@ def generate_html(
     template = env.get_template("mobile_report.html.j2")
     return template.render(
         top_n=top_n,
+        display_top_n=len(displayed_articles),
         report_date=report_date,
         executive_summary=executive_summary,
-        articles=articles_ctx,
+        lead_articles=lead_ctx,
+        china_watch=china_ctx,
         source_stats=source_stats,
     )
 

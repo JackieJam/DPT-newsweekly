@@ -16,7 +16,9 @@ from src.utils.text import clean_html_tags, is_low_signal_title
 
 logger = get_logger(__name__)
 
-_REFINE_PROMPT = """你是顶级AI媒体的资深技术新闻编辑。请将以下新闻改写为结构化报道。
+_STRUCTURED_LABELS = ("【事件摘要】", "【关键信息】", "【影响点评】", "【核心突破】", "【关键细节】", "【深远影响】")
+
+_REFINE_PROMPT = """你是谨慎的 AI 科技媒体编辑，请将以下新闻改写为结构化报道。
 
 文章标题：{title}
 文章内容：{summary}
@@ -24,17 +26,22 @@ _REFINE_PROMPT = """你是顶级AI媒体的资深技术新闻编辑。请将以�
 严格按以下格式输出JSON，只有两个key，"refined_summary"的值必须是纯字符串而非嵌套对象：
 {{
   "refined_title": "不超过25字的中文标题，专业财经/科技媒体风格",
-  "refined_summary": "【核心突破】...（50-80字）\n【关键细节】...（50-80字）\n【深远影响】...（50-80字）"
+  "refined_summary": "【事件摘要】...（40-70字）\n【关键信息】...（40-70字）\n【影响点评】...（25-45字）"
 }}
 
 各段要求：
-- 【核心突破】精确说明发生了什么：产品/模型名称、发布方、具体数字或能力，至少含一个数据/专有名词
-- 【关键细节】实质性技术或商业细节：架构/参数/价格/合作方/竞品对比，禁止泛泛而谈
-- 【深远影响】具体连锁影响：竞争格局/产业链/用户/监管，禁止使用"意义深远""推动发展"等空话
-- 禁止重复标题内容，每段必须达到50字下限
+- 只能使用标题和内容中明确给出的事实，禁止补充未披露的数字、参数、客户、竞品对比、市场份额或监管后果
+- 【事件摘要】只写发生了什么，必须点出主体/产品/事件
+- 【关键信息】只写已披露的细节；如果原文缺细节，可明确写“原文未披露具体细节”
+- 【影响点评】只允许 1 句审慎判断，可写“这反映出…”“值得关注的是…”，禁止“颠覆、改写格局、直接挑战”等夸张表达
+- 禁止重复标题内容，不得输出空洞套话
 - refined_summary整体为纯字符串，三段用换行符\\n分隔，不得输出嵌套JSON
 
 只输出JSON，不要任何其他内容。"""
+
+
+def _has_structured_summary(text: str) -> bool:
+    return any(label in text for label in _STRUCTURED_LABELS)
 
 
 def _select_top(articles: list[AnalyzedArticle], limit: int, max_per_source: int) -> list[AnalyzedArticle]:
@@ -71,12 +78,19 @@ async def _refine_one(art: AnalyzedArticle, cfg: Config) -> None:
         # 防御：模型有时把 refined_summary 输出为嵌套 dict，自动拼接回字符串
         if isinstance(rs, dict):
             parts = []
-            for label, key in [("【核心突破】", "核心突破"), ("【关键细节】", "关键细节"), ("【深远影响】", "深远影响")]:
+            for label, key in [
+                ("【事件摘要】", "事件摘要"),
+                ("【关键信息】", "关键信息"),
+                ("【影响点评】", "影响点评"),
+                ("【核心突破】", "核心突破"),
+                ("【关键细节】", "关键细节"),
+                ("【深远影响】", "深远影响"),
+            ]:
                 val = rs.get(key, rs.get(label, ""))
                 if val:
                     parts.append(f"{label}{val}")
             rs = "\n".join(parts)
-        if rs and "【核心突破】" in rs:
+        if rs and _has_structured_summary(rs):
             art.analysis.refined_title = rt
             art.analysis.refined_summary = rs
             logger.info("润色成功: %s", art.title[:40])

@@ -48,6 +48,37 @@ async def chat(
     return data.get("message", {}).get("content", "").strip()
 
 
+async def _chat_text_api(
+    prompt: str,
+    cfg: Config,
+    temperature: float = 0.2,
+    timeout: int = 120,
+) -> str:
+    """调用 OpenAI 兼容 API，返回原始文本内容。"""
+    payload = {
+        "model": cfg.api_model,
+        "messages": [{"role": "user", "content": prompt}],
+        "temperature": temperature,
+    }
+    headers = {
+        "Authorization": f"Bearer {cfg.api_key}",
+        "Content-Type": "application/json",
+    }
+    url = f"{cfg.api_base_url}/chat/completions"
+
+    async with aiohttp.ClientSession() as session:
+        async with session.post(
+            url,
+            json=payload,
+            headers=headers,
+            timeout=aiohttp.ClientTimeout(total=timeout),
+        ) as resp:
+            resp.raise_for_status()
+            data = await resp.json()
+
+    return data["choices"][0]["message"]["content"].strip()
+
+
 async def _chat_json_api(
     prompt: str,
     cfg: Config,
@@ -85,6 +116,18 @@ async def _chat_json_api(
     except json.JSONDecodeError as e:
         logger.warning("API JSON 解析失败: %s | 原始: %.200s", e, raw)
         return {}
+
+
+async def chat_text(
+    prompt: str,
+    cfg: Config,
+    temperature: float = 0.2,
+    timeout: int = 120,
+) -> str:
+    """统一入口：根据 cfg.llm_backend 返回纯文本内容。"""
+    if cfg.llm_backend == "api":
+        return await _chat_text_api(prompt, cfg, temperature=temperature, timeout=timeout)
+    return await chat(prompt, cfg, temperature=temperature, response_format=None, timeout=timeout)
 
 
 async def chat_json(

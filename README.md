@@ -7,6 +7,7 @@
 - **39 个数据源**：17 个 RSS 源（中英文）+ 22 个 X 账号（通过 Nitter 抓取）
 - **五阶段 Pipeline**：抓取 → 清洗去重 → LLM 分析 → 精华润色 → PDF/Markdown 报告
 - **双 LLM 模式**：本地 Ollama（macOS/有 GPU）或云端 API（DeepSeek，适合 Ubuntu 无 GPU）
+- **报告更稳健**：主榜优先可信来源与 AI 强相关事件，自动区分“全球主榜 / 中国 AI 观察”
 - **systemd 定时**：每天 07:00 自动运行，开机补跑，随机延迟避免并发
 
 ---
@@ -207,7 +208,7 @@ Stage 2   清洗     →  data/cleaned_YYYYMMDD.json        （AI 过滤 + 时�
 Stage 3   分析     →  data/analyzed_YYYYMMDD.json       （LLM 评分 + 中文摘要 + 中文标题翻译）
 Stage 3.5 润色     →  analyzed_*.json 原地更新           （TOP15 三段式精华润色）
 Stage 4   报告     →  reports/AI新闻日报_TOP10移动版_YYYYMMDD.pdf
-                      reports/AI新闻日报_YYYYMMDD.md     （Obsidian 知识库格式）
+                      reports/AI新闻日报_YYYYMMDD.md     （Obsidian 知识库格式，按实际入选条数展示）
 Stage 5   发信     →  邮件附件发送至收件人
 ```
 

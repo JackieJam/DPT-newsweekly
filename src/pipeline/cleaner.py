@@ -11,8 +11,7 @@ from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Optional
 
-import aiohttp
-
+from src.llm.ollama_client import chat_text
 from src.models import AnalyzedArticle, Article, Config, SourceType
 from src.utils.logging import get_logger
 from src.utils.text import clean_html_tags, is_low_signal_title
@@ -101,20 +100,7 @@ async def _llm_is_duplicate(title1: str, title2: str, cfg: Config) -> bool:
         f"Headline 1: {title1}\nHeadline 2: {title2}\n\nSame event?"
     )
     try:
-        async with aiohttp.ClientSession() as session:
-            async with session.post(
-                cfg.ollama_api_url,
-                json={
-                    "model": cfg.ollama_model,
-                    "messages": [{"role": "user", "content": prompt}],
-                    "stream": False,
-                    "options": {"temperature": 0.1},
-                },
-                timeout=aiohttp.ClientTimeout(total=30),
-            ) as resp:
-                resp.raise_for_status()
-                data = await resp.json()
-        result = data.get("message", {}).get("content", "").strip().upper()
+        result = (await chat_text(prompt, cfg, temperature=0.1, timeout=30)).strip().upper()
         return "YES" in result
     except Exception as e:
         logger.warning("LLM 去重调用失败: %s", e)

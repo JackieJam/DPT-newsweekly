@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>AI新闻日报 - TOP{{ top_n }}移动精华版</title>
+    <title>AI新闻日报 - TOP{{ display_top_n }}移动精华版</title>
     <style>
         @page { size: A4; margin: 10mm 5mm; }
         :root {
@@ -32,6 +32,15 @@
         .header h1 { font-size: 17pt; font-weight: 800; margin-bottom: 4px; }
         .header p { font-size: 9pt; opacity: 0.88; }
         .content { padding: 0 8px; margin-top: 10px; }
+        .section-title {
+            font-size: 8pt;
+            font-weight: 800;
+            color: #475569;
+            letter-spacing: 1px;
+            margin: 6px 0 10px;
+            padding-left: 4px;
+            text-transform: uppercase;
+        }
 
         /* 行业洞察框 */
         .insight-box {
@@ -81,7 +90,7 @@
             margin-bottom: 10px;
             padding-left: 34px;
         }
-        .meta-score { color: #2563eb; font-weight: 700; }
+        .meta-score { color: #64748b; font-weight: 600; }
 
         /* 摘要框 */
         .summary-box {
@@ -160,7 +169,7 @@
 </head>
 <body>
     <div class="header">
-        <h1>🔥 AI Top {{ top_n }} 聚焦</h1>
+        <h1>🔥 AI Top {{ display_top_n }} 聚焦</h1>
         <p>{{ report_date }} · 移动精华版</p>
     </div>
     <div class="content">
@@ -171,7 +180,9 @@
         </div>
         {% endif %}
 
-        {% for art in articles %}
+        {% if lead_articles %}
+        <div class="section-title">过去24小时全球主榜</div>
+        {% for art in lead_articles %}
         <div class="card">
             <div class="title-row">
                 <div class="rank-badge">{{ loop.index }}</div>
@@ -184,9 +195,9 @@
                 </div>
             </div>
             <div class="meta-line">
-                {{ art.pub_str }} · {{ art.source }} ·
+                {{ art.pub_str }} · {{ art.source }} · {{ art.source_domain }} ·
                 <span style="color:{{ art.sent_color }};">{{ art.sent_text }}</span> ·
-                <span class="meta-score">⚡ {{ art.score }} 分</span>
+                <span class="meta-score">排序参考 {{ art.score }}</span>
             </div>
             <div class="summary-box">{{ art.brief_html | safe }}</div>
             <div class="tags">
@@ -196,6 +207,36 @@
             </div>
         </div>
         {% endfor %}
+        {% endif %}
+
+        {% if china_watch %}
+        <div class="section-title">中国AI观察</div>
+        {% for art in china_watch %}
+        <div class="card">
+            <div class="title-row">
+                <div class="rank-badge">中</div>
+                <div class="card-title">
+                    {% if art.link %}
+                    <a href="{{ art.link }}" target="_blank">{{ art.title }}{{ art.icon }}</a>
+                    {% else %}
+                    {{ art.title }}{{ art.icon }}
+                    {% endif %}
+                </div>
+            </div>
+            <div class="meta-line">
+                {{ art.pub_str }} · {{ art.source }} · {{ art.source_domain }} ·
+                <span style="color:{{ art.sent_color }};">{{ art.sent_text }}</span> ·
+                <span class="meta-score">观察参考 {{ art.score }}</span>
+            </div>
+            <div class="summary-box">{{ art.brief_html | safe }}</div>
+            <div class="tags">
+                {% for kw in art.keywords %}
+                <span class="tag">#{{ kw }}</span>
+                {% endfor %}
+            </div>
+        </div>
+        {% endfor %}
+        {% endif %}
     </div>
         {% if source_stats %}
         <div class="source-section">

@@ -11,9 +11,10 @@ from __future__ import annotations
 import re
 from datetime import datetime, timezone
 from pathlib import Path
+from urllib.parse import urlparse
 
 from src.models import AnalyzedArticle, Config
-from src.pipeline.reporter import build_brief, get_display_title, select_top_stories
+from src.pipeline.reporter import build_brief, get_display_title, select_report_sections
 from src.utils.logging import get_logger
 from src.utils.text import clean_html_tags
 
@@ -29,6 +30,23 @@ def _yaml_str(text: str) -> str:
     return '"' + text.replace("\\", "\\\\").replace('"', '\\"').replace("\n", " ").strip() + '"'
 
 
+def _format_pub_meta(article: AnalyzedArticle) -> str:
+    ref_dt = article.published_at or article.fetched_at
+    if not ref_dt:
+        return ""
+    if ref_dt.tzinfo is None:
+        ref_dt = ref_dt.replace(tzinfo=timezone.utc)
+    return ref_dt.strftime("%Y-%m-%d %H:%M %Z")
+
+
+def _source_domain(article: AnalyzedArticle) -> str:
+    try:
+        host = urlparse(article.link).netloc.lower()
+    except Exception:
+        host = ""
+    return host.removeprefix("www.") or article.source.lower()
+
+
 def write_obsidian_md(
     articles: list[AnalyzedArticle],
     cfg: Config,
@@ -39,12 +57,13 @@ def write_obsidian_md(
     if date_str is None:
         date_str = datetime.now().strftime("%Y%m%d")
 
-    top_articles = select_top_stories(
+    lead_articles, china_watch = select_report_sections(
         articles,
         limit=cfg.top_report_limit,
         max_per_source=2,
         max_age_days=cfg.max_article_age_days,
     )
+    top_articles = lead_articles + china_watch
 
     today = datetime.now(timezone.utc).strftime("%Y-%m-%d")
     sources = list(dict.fromkeys(a.source for a in top_articles))
@@ -72,6 +91,8 @@ def write_obsidian_md(
     # ── 标题 ──────────────────────────────────────────────────────────────
     lines.append(f"# 🔥 AI 新闻日报 · {today}")
     lines.append("")
+    lines.append(f"> 本期实际入选 {len(top_articles)} 条；全球主榜 {len(lead_articles)} 条，中国观察 {len(china_watch)} 条。")
+    lines.append("")
 
     # ── 行业洞察（Obsidian callout 格式）────────────────────────────────
     if executive_summary:
@@ -83,33 +104,31 @@ def write_obsidian_md(
                 lines.append(f"> {sentence}")
         lines.append("")
 
-    # ── 文章列表 ──────────────────────────────────────────────────────────
-    for i, article in enumerate(top_articles, 1):
+    def _write_article_block(article: AnalyzedArticle, index_label: str) -> None:
         title, _ = get_display_title(article)
         title_plain = clean_html_tags(title)
 
         # 纯文本摘要（去除 HTML 标签）
         brief_plain = _strip_html(build_brief(article))
 
-        pub_str = ""
-        pub_dt = article.published_at or article.fetched_at
-        if pub_dt:
-            pub_str = pub_dt.strftime("%Y-%m-%d")
+        pub_str = _format_pub_meta(article)
 
         kws = article.analysis.keywords[:3]
         score = article.analysis.quality_score
         sentiment = article.analysis.sentiment
         source = article.source
+        source_domain = _source_domain(article)
 
         # 章节标题带链接
         if article.link:
-            lines.append(f"## {i}. [{title_plain}]({article.link})")
+            lines.append(f"## {index_label}. [{title_plain}]({article.link})")
         else:
-            lines.append(f"## {i}. {title_plain}")
+            lines.append(f"## {index_label}. {title_plain}")
         lines.append("")
 
         # Dataview 内联字段（每字段独占一行，方便 Dataview TABLE 查询）
         lines.append(f"source:: {source}")
+        lines.append(f"domain:: {source_domain}")
         lines.append(f"date:: {pub_str}")
         lines.append(f"score:: {score}")
         lines.append(f"sentiment:: {sentiment}")
@@ -122,6 +141,19 @@ def write_obsidian_md(
         lines.append("")
         lines.append("---")
         lines.append("")
+
+    # ── 文章列表 ──────────────────────────────────────────────────────────
+    if lead_articles:
+        lines.append("## 全球主榜")
+        lines.append("")
+        for i, article in enumerate(lead_articles, 1):
+            _write_article_block(article, str(i))
+
+    if china_watch:
+        lines.append("## 中国AI观察")
+        lines.append("")
+        for i, article in enumerate(china_watch, 1):
+            _write_article_block(article, f"中{i}")
 
     # ── 页脚 ──────────────────────────────────────────────────────────────
     lines.append(f"*由 AI 主编团队自动生成 · {today}*")
