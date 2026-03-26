@@ -100,5 +100,17 @@
     "url": "https://ai.stanford.edu/blog/feed.xml",
     "type": "rss",
     "language": "en"
+  },
+  {
+    "name": "Ben's Bites",
+    "url": "https://www.bensbites.com/feed",
+    "type": "rss",
+    "language": "en"
+  },
+  {
+    "name": "Latent Space",
+    "url": "https://www.latent.space/feed",
+    "type": "rss",
+    "language": "en"
   }
 ]

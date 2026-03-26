@@ -70,14 +70,14 @@ def send_report(pdf_path: Path | None, cfg: Config) -> bool:
     try:
         logger.info("连接 SMTP: %s:%s", cfg.smtp_server, cfg.smtp_port)
         if cfg.smtp_port == 587:
-            server = smtplib.SMTP(cfg.smtp_server, cfg.smtp_port)
-            server.starttls()
+            with smtplib.SMTP(cfg.smtp_server, cfg.smtp_port) as server:
+                server.starttls()
+                server.login(cfg.email_sender, cfg.email_password)
+                server.send_message(msg)
         else:
-            server = smtplib.SMTP_SSL(cfg.smtp_server, cfg.smtp_port)
-
-        server.login(cfg.email_sender, cfg.email_password)
-        server.send_message(msg)
-        server.quit()
+            with smtplib.SMTP_SSL(cfg.smtp_server, cfg.smtp_port) as server:
+                server.login(cfg.email_sender, cfg.email_password)
+                server.send_message(msg)
         logger.info("邮件发送成功 → %s", cfg.email_recipient)
         return True
     except Exception as e:

@@ -84,6 +84,7 @@ def load_config(project_root: Path | None = None) -> Config:
         top_report_limit=pipeline.get("top_report_limit", 10),
         jaccard_dedup_threshold=pipeline.get("jaccard_dedup_threshold", 0.6),
         jaccard_llm_threshold_low=pipeline.get("jaccard_llm_threshold_low", 0.4),
+        max_article_age_days=int(pipeline.get("max_article_age_days", 7)),
         # Nitter
         nitter_instances=nitter_instances,
         x_rss_base_url=os.environ.get("X_RSS_BASE_URL", x_cfg.get("rss_base_url", "")),

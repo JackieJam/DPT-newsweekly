@@ -152,5 +152,82 @@
     "url": "https://nitter.net/OpenAI/rss",
     "type": "x_rss",
     "language": "en"
+  },
+  {
+    "name": "Swyx",
+    "username": "swyx",
+    "url": "https://nitter.net/swyx/rss",
+    "type": "x_rss",
+    "language": "en"
+  },
+  {
+    "name": "Alex Albert",
+    "username": "alexalbert__",
+    "url": "https://nitter.net/alexalbert__/rss",
+    "type": "x_rss",
+    "language": "en"
+  },
+  {
+    "name": "Amanda Askell",
+    "username": "AmandaAskell",
+    "url": "https://nitter.net/AmandaAskell/rss",
+    "type": "x_rss",
+    "language": "en"
+  },
+  {
+    "name": "Hamel Husain",
+    "username": "HamelHusain",
+    "url": "https://nitter.net/HamelHusain/rss",
+    "type": "x_rss",
+    "language": "en"
+  },
+  {
+    "name": "Kevin Weil",
+    "username": "kevinweil",
+    "url": "https://nitter.net/kevinweil/rss",
+    "type": "x_rss",
+    "language": "en"
+  },
+  {
+    "name": "Amjad Masad",
+    "username": "amasad",
+    "url": "https://nitter.net/amasad/rss",
+    "type": "x_rss",
+    "language": "en"
+  },
+  {
+    "name": "Josh Woodward",
+    "username": "joshwoodward",
+    "url": "https://nitter.net/joshwoodward/rss",
+    "type": "x_rss",
+    "language": "en"
+  },
+  {
+    "name": "Guillermo Rauch",
+    "username": "rauchg",
+    "url": "https://nitter.net/rauchg/rss",
+    "type": "x_rss",
+    "language": "en"
+  },
+  {
+    "name": "Garry Tan",
+    "username": "garrytan",
+    "url": "https://nitter.net/garrytan/rss",
+    "type": "x_rss",
+    "language": "en"
+  },
+  {
+    "name": "Matt Turck",
+    "username": "mattturck",
+    "url": "https://nitter.net/mattturck/rss",
+    "type": "x_rss",
+    "language": "en"
+  },
+  {
+    "name": "Google Labs",
+    "username": "GoogleLabs",
+    "url": "https://nitter.net/GoogleLabs/rss",
+    "type": "x_rss",
+    "language": "en"
   }
 ]

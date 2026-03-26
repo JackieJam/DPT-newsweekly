@@ -29,10 +29,25 @@ _INSTANCE_SCORE: dict[str, int] = {}
 _NITTER_BATCH_SIZE = 2
 _NITTER_FETCH_CONCURRENCY = 3
 _RSS_PREFIXES = (b"<?xml", b"<rss", b"<feed")
-_NITTER_FETCH_LIMITER = asyncio.Semaphore(_NITTER_FETCH_CONCURRENCY)
+# Semaphore 惰性初始化：在事件循环启动后才创建，兼容 Python 3.10+
+_NITTER_FETCH_LIMITER: asyncio.Semaphore | None = None
 _HOST_LIMITERS: dict[str, asyncio.Semaphore] = {}
-_DISCOVER_LOCK = asyncio.Lock()
+_DISCOVER_LOCK: asyncio.Lock | None = None
 _DISCOVERED_INSTANCES: list[str] | None = None
+
+
+def _get_fetch_limiter() -> asyncio.Semaphore:
+    global _NITTER_FETCH_LIMITER
+    if _NITTER_FETCH_LIMITER is None:
+        _NITTER_FETCH_LIMITER = asyncio.Semaphore(_NITTER_FETCH_CONCURRENCY)
+    return _NITTER_FETCH_LIMITER
+
+
+def _get_discover_lock() -> asyncio.Lock:
+    global _DISCOVER_LOCK
+    if _DISCOVER_LOCK is None:
+        _DISCOVER_LOCK = asyncio.Lock()
+    return _DISCOVER_LOCK
 
 
 def _extract_username(url: str) -> str | None:
@@ -99,7 +114,7 @@ class NitterSource(BaseSource):
                 urls = [source_config.url]
 
         try:
-            async with _NITTER_FETCH_LIMITER:
+            async with _get_fetch_limiter():
                 articles = await _race_fetch(
                     urls=urls,
                     source_name=source_config.name,
@@ -182,7 +197,7 @@ async def discover_nitter_instances(cfg: Config, sample_username: str = "OpenAI"
     """预检当前机器可用的 Nitter 实例，避免每个账号重复超时。"""
     global _DISCOVERED_INSTANCES
 
-    async with _DISCOVER_LOCK:
+    async with _get_discover_lock():
         if _DISCOVERED_INSTANCES is not None:
             return list(_DISCOVERED_INSTANCES)
 
@@ -306,7 +321,7 @@ async def _race_fetch(
     cfg: Config,
 ) -> list[Article]:
     """按小批量竞速 Nitter 实例，减少瞬时并发并优先复用成功镜像。"""
-    loop = asyncio.get_event_loop()
+    loop = asyncio.get_running_loop()
     ordered_urls = _prioritize_urls(urls)
     failures: list[str] = []
 

@@ -83,7 +83,10 @@ def write_obsidian_md(
     lines.append("tags:")
     lines.append("  - ai-daily")
     for kw in all_kws:
-        lines.append(f"  - {kw}")
+        # 过滤含 YAML 特殊字符的关键词，防止 frontmatter 解析异常
+        safe_kw = re.sub(r'[:{}\[\]#&*!|>\'"%@`,]', "", kw).strip()
+        if safe_kw:
+            lines.append(f"  - {safe_kw}")
     lines.append(f"sources: [{', '.join(_yaml_str(s) for s in sources[:5])}]")
     lines.append("---")
     lines.append("")

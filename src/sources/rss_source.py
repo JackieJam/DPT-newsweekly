@@ -1,5 +1,6 @@
 """
 RSS/Atom 数据源实现。
+Session 采用模块级惰性单例，避免每次请求重建 TCP 连接。
 """
 
 from __future__ import annotations
@@ -18,6 +19,24 @@ from src.utils.text import clean_html_tags
 from src.utils.url import normalize_external_link, normalize_social_links_in_text
 
 logger = get_logger(__name__)
+
+# 模块级 Session 单例，按 User-Agent 缓存（403 重试时需要切换 UA）
+_rss_sessions: dict[str, aiohttp.ClientSession] = {}
+
+
+def _get_rss_session(user_agent: str, timeout: aiohttp.ClientTimeout) -> aiohttp.ClientSession:
+    if user_agent not in _rss_sessions or _rss_sessions[user_agent].closed:
+        _rss_sessions[user_agent] = aiohttp.ClientSession(
+            headers={
+                "User-Agent": user_agent,
+                "Accept": "application/rss+xml, application/xml, text/xml;q=0.9, */*;q=0.8",
+                "Accept-Language": "zh-CN,zh;q=0.9,en;q=0.8",
+                "Cache-Control": "no-cache",
+            },
+            timeout=timeout,
+            trust_env=True,
+        )
+    return _rss_sessions[user_agent]
 
 
 class RSSSource(BaseSource):
@@ -68,18 +87,12 @@ async def _fetch_feed(
     last_error: Exception | None = None
     content: bytes | None = None
     for user_agent in user_agents:
-        headers = {
-            "User-Agent": user_agent,
-            "Accept": "application/rss+xml, application/xml, text/xml;q=0.9, */*;q=0.8",
-            "Accept-Language": "zh-CN,zh;q=0.9,en;q=0.8",
-            "Cache-Control": "no-cache",
-        }
         try:
-            async with aiohttp.ClientSession(headers=headers, timeout=timeout, trust_env=True) as session:
-                async with session.get(url) as resp:
-                    resp.raise_for_status()
-                    content = await resp.read()
-                    break
+            session = _get_rss_session(user_agent, timeout)
+            async with session.get(url) as resp:
+                resp.raise_for_status()
+                content = await resp.read()
+                break
         except aiohttp.ClientResponseError as e:
             last_error = e
             if e.status != 403 or user_agent == user_agents[-1]:

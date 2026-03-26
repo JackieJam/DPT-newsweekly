@@ -1,5 +1,6 @@
 """
 异步 Ollama 客户端 — 封装 /api/chat 调用。
+Session 采用模块级惰性单例，避免每次请求重建 TCP 连接。
 """
 
 from __future__ import annotations
@@ -13,6 +14,27 @@ from src.models import Config
 from src.utils.logging import get_logger
 
 logger = get_logger(__name__)
+
+# 模块级 Session 单例（在事件循环内惰性创建，避免跨 loop 问题）
+_ollama_session: aiohttp.ClientSession | None = None
+_api_session: aiohttp.ClientSession | None = None
+
+
+def _get_ollama_session() -> aiohttp.ClientSession:
+    global _ollama_session
+    if _ollama_session is None or _ollama_session.closed:
+        _ollama_session = aiohttp.ClientSession()
+    return _ollama_session
+
+
+def _get_api_session(api_key: str) -> aiohttp.ClientSession:
+    global _api_session
+    if _api_session is None or _api_session.closed:
+        _api_session = aiohttp.ClientSession(headers={
+            "Authorization": f"Bearer {api_key}",
+            "Content-Type": "application/json",
+        })
+    return _api_session
 
 
 async def chat(
@@ -36,14 +58,14 @@ async def chat(
     if "qwen3" in cfg.ollama_model.lower():
         payload["think"] = False
 
-    async with aiohttp.ClientSession() as session:
-        async with session.post(
-            cfg.ollama_api_url,
-            json=payload,
-            timeout=aiohttp.ClientTimeout(total=timeout),
-        ) as resp:
-            resp.raise_for_status()
-            data = await resp.json()
+    session = _get_ollama_session()
+    async with session.post(
+        cfg.ollama_api_url,
+        json=payload,
+        timeout=aiohttp.ClientTimeout(total=timeout),
+    ) as resp:
+        resp.raise_for_status()
+        data = await resp.json()
 
     return data.get("message", {}).get("content", "").strip()
 
@@ -60,21 +82,16 @@ async def _chat_text_api(
         "messages": [{"role": "user", "content": prompt}],
         "temperature": temperature,
     }
-    headers = {
-        "Authorization": f"Bearer {cfg.api_key}",
-        "Content-Type": "application/json",
-    }
     url = f"{cfg.api_base_url}/chat/completions"
 
-    async with aiohttp.ClientSession() as session:
-        async with session.post(
-            url,
-            json=payload,
-            headers=headers,
-            timeout=aiohttp.ClientTimeout(total=timeout),
-        ) as resp:
-            resp.raise_for_status()
-            data = await resp.json()
+    session = _get_api_session(cfg.api_key)
+    async with session.post(
+        url,
+        json=payload,
+        timeout=aiohttp.ClientTimeout(total=timeout),
+    ) as resp:
+        resp.raise_for_status()
+        data = await resp.json()
 
     return data["choices"][0]["message"]["content"].strip()
 
@@ -94,21 +111,16 @@ async def _chat_json_api(
         "temperature": temperature,
         "response_format": {"type": "json_object"},
     }
-    headers = {
-        "Authorization": f"Bearer {cfg.api_key}",
-        "Content-Type": "application/json",
-    }
     url = f"{cfg.api_base_url}/chat/completions"
 
-    async with aiohttp.ClientSession() as session:
-        async with session.post(
-            url,
-            json=payload,
-            headers=headers,
-            timeout=aiohttp.ClientTimeout(total=timeout),
-        ) as resp:
-            resp.raise_for_status()
-            data = await resp.json()
+    session = _get_api_session(cfg.api_key)
+    async with session.post(
+        url,
+        json=payload,
+        timeout=aiohttp.ClientTimeout(total=timeout),
+    ) as resp:
+        resp.raise_for_status()
+        data = await resp.json()
 
     raw = data["choices"][0]["message"]["content"].strip()
     try:

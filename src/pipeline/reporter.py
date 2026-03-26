@@ -271,8 +271,8 @@ def build_brief(article: AnalyzedArticle) -> str:
     """构建卡片摘要（完整显示）。优先 refined_summary 三段式，次选 improved_summary（上限250字）。"""
     analysis = article.analysis
 
-    # 优先 refined 三段式（完整）
-    if analysis.refined_summary and "【核心突破】" in analysis.refined_summary:
+    # 优先 refined 三段式（含任意结构化标记即视为有效）
+    if analysis.refined_summary and "【" in analysis.refined_summary:
         return analysis.refined_summary.strip()
 
     # 次选 improved_summary（LLM生成的中文摘要，上限250字避免原始长文混入）
@@ -481,21 +481,32 @@ def generate_html(
 # PDF 导出（WeasyPrint）
 # ---------------------------------------------------------------------------
 
-def export_pdf(html_path: Path, pdf_path: Path) -> None:
-    """使用 WeasyPrint 将 HTML 转为 PDF。
+def export_pdf(html_path: Path, pdf_path: Path) -> bool:
+    """使用 WeasyPrint 将 HTML 转为 PDF，返回是否成功。
     依赖系统库：macOS → brew install pango；Ubuntu → apt install libpango-1.0-0
     """
-    import weasyprint
-    weasyprint.HTML(filename=str(html_path)).write_pdf(str(pdf_path))
-    logger.info("PDF 导出成功: %s", pdf_path)
+    try:
+        import weasyprint
+    except ImportError:
+        logger.warning("weasyprint 未安装，跳过 PDF 生成。可运行: pip install weasyprint")
+        return False
+    try:
+        weasyprint.HTML(filename=str(html_path)).write_pdf(str(pdf_path))
+        logger.info("PDF 导出成功: %s", pdf_path)
+        return True
+    except Exception as e:
+        logger.error("PDF 渲染失败（系统库缺失或 weasyprint 错误）: %s", e)
+        return False
 
 
 async def generate_report(
     articles: list[AnalyzedArticle],
     cfg: Config,
     executive_summary: str = "",
-) -> Path:
-    """生成移动端 PDF，返回 PDF 路径。executive_summary 由调用方传入（避免重复调用 LLM）。"""
+) -> Path | None:
+    """生成移动端 PDF，返回 PDF 路径；PDF 生成失败时返回 None（不中断主流程）。
+    executive_summary 由调用方传入（避免重复调用 LLM）。
+    """
     report_date = format_date(datetime.now(timezone.utc).isoformat())
     html_content = generate_html(
         articles, report_date,
@@ -511,11 +522,14 @@ async def generate_report(
     try:
         tmp_html.write_text(html_content, encoding="utf-8")
         logger.info("正在渲染 PDF，请稍候...")
-        export_pdf(tmp_html, pdf_path)
+        ok = export_pdf(tmp_html, pdf_path)
     finally:
         if tmp_html.exists():
             tmp_html.unlink()
 
-    if pdf_path.exists():
+    if ok and pdf_path.exists():
         logger.info("PDF 生成成功: %s (%.1f KB)", pdf_path, pdf_path.stat().st_size / 1024)
-    return pdf_path
+        return pdf_path
+
+    logger.warning("PDF 生成跳过或失败，邮件将不含 PDF 附件")
+    return None

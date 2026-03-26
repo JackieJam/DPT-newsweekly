@@ -284,6 +284,43 @@ uv run main.py --days 1 --skip-email
 - `PDF 生成成功`
 - `===== 全流程完成 =====`
 
+8. 单独测试发邮件
+
+如果定时任务显示已经成功跑完，但你没有收到邮件，优先检查是不是 `.env` 里还保留了模板值，例如：
+
+- `EMAIL_SENDER=your_email@qq.com`
+- `EMAIL_RECIPIENT=recipient@example.com`
+
+先确认当前邮件配置：
+
+```bash
+grep -E "^(EMAIL_SENDER|EMAIL_RECIPIENT)=" /home/jackiecloud/AINews-Ubuntu-/.env
+grep "^EMAIL_PASSWORD=" /home/jackiecloud/AINews-Ubuntu-/.env | sed 's/=.*/=<hidden>/'
+```
+
+然后可单独测试一次发信，不必重跑整套日报：
+
+```bash
+cd /home/jackiecloud/AINews-Ubuntu-
+uv run --with python-dotenv --with pydantic python - <<'PY'
+from pathlib import Path
+from src.config import load_config
+from src.delivery.email_sender import send_report
+
+cfg = load_config(Path("."))
+pdfs = sorted(cfg.reports_dir.glob("AI新闻日报_TOP10移动版_*.pdf"), reverse=True)
+print("latest_pdf:", pdfs[0] if pdfs else None)
+print("send_result:", send_report(pdfs[0] if pdfs else None, cfg))
+PY
+```
+
+期望看到：
+
+- `邮件发送成功`
+- `send_result: True`
+
+如果这里成功，而收件箱仍没有看到邮件，请继续检查垃圾邮件、收件规则、企业邮箱拦截。
+
 ---
 
 ## Mac 与 Ubuntu 分工
@@ -805,3 +842,13 @@ sudo timedatectl set-timezone Asia/Shanghai  # 设为北京时间
 ```bash
 journalctl -u ai-daily.service --since today
 ```
+
+**Q：定时任务显示跑了，但我没收到邮件怎么办？**
+先不要怀疑 timer。优先检查：
+
+1. `journalctl -u ai-daily.service --since today --no-pager`
+2. `/home/jackiecloud/AINews-Ubuntu-/logs/main.log`
+3. `/home/jackiecloud/AINews-Ubuntu-/logs/systemd.log`
+4. 项目根 `.env` 中的 `EMAIL_SENDER` / `EMAIL_RECIPIENT` 是否还是模板值
+
+如果报告文件已经生成，而日志里出现 `邮件发送失败`，通常问题只在 SMTP 配置；可按“单独测试发邮件”小节直接补测。

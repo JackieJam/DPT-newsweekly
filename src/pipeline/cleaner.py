@@ -196,10 +196,10 @@ async def clean(articles: list[Article], cfg: Config) -> list[AnalyzedArticle]:
                 cfg.max_article_age_days, len(ai_articles), len(recent), stale)
     ai_articles = recent
 
-    # 2. 去重
+    # 3. 去重
     unique = await _remove_duplicates(ai_articles, cfg)
 
-    # 3. 转换为 AnalyzedArticle（附加分类信息）
+    # 4. 转换为 AnalyzedArticle（附加分类信息）
     result: list[AnalyzedArticle] = []
     for art in unique:
         cats = _categorize(art)

@@ -251,12 +251,34 @@ async def analyze(articles: list[AnalyzedArticle], cfg: Config) -> list[Analyzed
     top_n = sorted_arts[: cfg.top_analyze_limit]
     logger.info("开始 LLM 深度分析 Top %d 篇...", len(top_n))
 
-    # Ollama 串行处理，用 for 循环逐篇发送，避免并发排队导致超时
-    for i, art in enumerate(top_n, 1):
-        logger.info("分析 %d/%d: %s", i, len(top_n), art.title[:50])
-        result = await _analyze_llm(art, cfg)
-        if result:
-            art.analysis = result
+    if cfg.llm_backend == "api":
+        # API 模式（DeepSeek 等）：并发分析，受 llm_max_workers 控制
+        logger.info("API 模式并发分析，workers=%d", cfg.llm_max_workers)
+        sem = asyncio.Semaphore(cfg.llm_max_workers)
+
+        async def _analyze_with_sem(art: AnalyzedArticle, index: int) -> tuple[AnalyzedArticle, "ArticleAnalysis | None"]:
+            async with sem:
+                logger.info("分析 %d/%d: %s", index, len(top_n), art.title[:50])
+                return art, await _analyze_llm(art, cfg)
+
+        pairs = await asyncio.gather(
+            *[_analyze_with_sem(art, i) for i, art in enumerate(top_n, 1)],
+            return_exceptions=True,
+        )
+        for item in pairs:
+            if isinstance(item, Exception):
+                logger.warning("并发分析任务异常: %s", item)
+            else:
+                art, result = item
+                if result:
+                    art.analysis = result
+    else:
+        # Ollama 模式：串行处理，避免本地 GPU 并发排队超时
+        for i, art in enumerate(top_n, 1):
+            logger.info("分析 %d/%d: %s", i, len(top_n), art.title[:50])
+            result = await _analyze_llm(art, cfg)
+            if result:
+                art.analysis = result
 
     # Stage 3: 对 LLM 已分析的 top_n 做排名归一化，防止模型全堆在 100
     # 将 top_n 的分数按相对排名映射到 [50, 95]，保留内部顺序同时拉开差距
