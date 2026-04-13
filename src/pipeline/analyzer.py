@@ -189,30 +189,44 @@ _ANALYZE_PROMPT = """你是谨慎的 AI 科技媒体编辑，只输出 JSON，�
 
 新闻标题：{title}
 新闻内容：{summary}
+needs_proxy: {needs_proxy}
 
 请输出包含以下4个key的JSON：
 1. "zh_title": 中文标题（如原标题是英文则翻译成中文，已是中文则原样返回，不超过30字，专业科技媒体风格）
-2. "concise_summary": 中文摘要，严格 2 句话，80-130 个汉字。第 1 句只写发生了什么；第 2 句写已披露的关键细节或为何值得关注。只能使用标题和内容中明确出现的事实，不得补充未出现的数字、合作方、参数、架构、竞品结论。若原文没有给出关键数字或技术细节，可写“原文未披露具体细节”。
+2. "concise_summary": 中文摘要。
+   - 若needs_proxy为true：写 3-4 句话，150-220 个汉字，须覆盖：①发生了什么 ②已披露的关键数字/参数/功能细节 ③背景或意义（读者无法访问原文，须能独立理解事件全貌）。
+   - 若needs_proxy为false：写 2 句话，80-130 个汉字。第 1 句写发生了什么；第 2 句写已披露的关键细节或为何值得关注。
+   只能使用标题和内容中明确出现的事实，不得补充未出现的数字、合作方、参数、架构、竞品结论。若原文没有给出关键数字或技术细节，可写"原文未披露具体细节"。
 3. "sentiment": 严格从以下三个值中选一个："positive"、"negative"、"neutral"
-4. "quality_score": 整数0-100，严格按新闻价值评分，同时考虑“AI相关性、事实密度、时效性、来源清晰度、外溢影响”：
+4. "quality_score": 整数0-100，严格按新闻价值评分，同时考虑"AI相关性、事实密度、时效性、来源清晰度、外溢影响"：
    - 0-30：内容空洞、与 AI 关联弱、泛泛观点或宏观旁支新闻
    - 31-50：标准 PR 稿、普通融资快讯、缺少关键事实
    - 51-65：普通产品发布或公司公告，有一定细节
    - 66-80：有明确技术实质或商业影响的重要发布
    - 81-90：重大行业进展，且有清晰事实支撑
    - 91-100：极少数的行业级里程碑事件
-   大多数文章应在 40-70 分。禁止为了“写得好看”抬高分数。
+   大多数文章应在 40-70 分。禁止为了"写得好看"抬高分数。
 
 额外规则：
 - 标题必须贴近原意，禁止夸张改写。
-- 禁止使用“颠覆、重塑、改写格局、直接挑战、军备竞赛升级”这类高推断措辞，除非原文明确这样表述。
+- 禁止使用"颠覆、重塑、改写格局、直接挑战、军备竞赛升级"这类高推断措辞，除非原文明确这样表述。
 - 若新闻主体并非 AI 事件本身，而只是宏观背景或泛科技事件，应显著降分。"""
+
 
 
 async def _analyze_llm(article: AnalyzedArticle, cfg: Config) -> ArticleAnalysis | None:
     title = clean_html_tags(strip_social_prefix(article.title))[:200]
-    summary = article.summary[:400]
-    prompt = _ANALYZE_PROMPT.format(title=title, summary=summary)
+    needs_proxy = (
+        getattr(article.source_type, "value", "") == "x_rss"
+        or bool(getattr(article, "requires_proxy", False))
+    )
+    proxy_str = "true" if needs_proxy else "false"
+    summary_limit = 800 if needs_proxy else 400
+    prompt = _ANALYZE_PROMPT.format(
+        title=title,
+        summary=article.summary[:summary_limit],
+        needs_proxy=proxy_str,
+    )
     try:
         data = await chat_json(prompt, cfg, temperature=0.2, timeout=120)
         if all(k in data for k in ["concise_summary", "sentiment", "quality_score"]):

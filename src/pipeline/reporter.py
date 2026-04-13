@@ -442,18 +442,23 @@ def generate_html(
     def _article_ctx(article: AnalyzedArticle) -> dict:
         title, _ = get_display_title(article, max_length=100)
         sent_text, sent_color = sentiment_text_map.get(article.analysis.sentiment, ("→ 中性", "#f59e0b"))
+        is_proxy = (
+            article.source_type.value == "x_rss"
+            or bool(getattr(article, "requires_proxy", False))
+        )
         return {
-            "title":      clean_html_tags(title),
-            "link":       article.link,
-            "icon":       _get_source_icon(article),
-            "source":     article.source,
+            "title":         clean_html_tags(title),
+            "link":          article.link,
+            "icon":          _get_source_icon(article),
+            "source":        article.source,
             "source_domain": _source_domain(article),
-            "pub_str":    _format_pub_meta(article),
-            "sent_text":  sent_text,
-            "sent_color": sent_color,
-            "score":      article.analysis.quality_score,
-            "brief_html": _format_brief_html(build_brief(article)),
-            "keywords":   article.analysis.keywords[:3],
+            "pub_str":       _format_pub_meta(article),
+            "sent_text":     sent_text,
+            "sent_color":    sent_color,
+            "score":         article.analysis.quality_score,
+            "brief_html":    _format_brief_html(build_brief(article)),
+            "keywords":      article.analysis.keywords[:3],
+            "requires_proxy": is_proxy,
         }
 
     source_stats = _build_source_stats(analysis_data, displayed_articles)

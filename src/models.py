@@ -93,6 +93,7 @@ class SourceConfig(BaseModel):
     type: SourceType
     language: str = "en"
     username: Optional[str] = None
+    requires_proxy: bool = False   # True = 国内需代理才能访问，摘要将生成更长版本
 
 
 # ---------------------------------------------------------------------------
