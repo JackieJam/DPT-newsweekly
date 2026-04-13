@@ -5,165 +5,181 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>AI新闻日报 - TOP{{ display_top_n }}移动精华版</title>
     <style>
-        @page { size: A4; margin: 10mm 5mm; }
-        :root {
-            --primary: #2563eb;
-            --text-main: #111827;
-            --text-dim: #6b7280;
-            --accent: #dbeafe;
-        }
+        /* ── Reset & base ── */
         * { margin: 0; padding: 0; box-sizing: border-box; }
         body {
             font-family: "PingFang SC", "Noto Sans CJK SC", "WenQuanYi Micro Hei", "Heiti SC", Arial, sans-serif;
             background-color: #f3f4f6;
-            color: var(--text-main);
-            line-height: 1.6;
-            max-width: 180mm;
+            color: #111827;
+            line-height: 1.7;
+            /* email-safe: 固定宽度 + 居中，兼容各邮件客户端 */
+            max-width: 600px;
             margin: 0 auto;
-            font-size: 10pt;
+            font-size: 15px;
         }
+
+        /* ── Header ── */
         .header {
             background: #1e3a8a;
             color: white;
-            padding: 22px 18px 28px;
+            padding: 24px 20px 30px;
             text-align: center;
-            border-radius: 0 0 14px 14px;
+            border-radius: 0 0 16px 16px;
         }
-        .header h1 { font-size: 17pt; font-weight: 800; margin-bottom: 4px; }
-        .header p { font-size: 9pt; opacity: 0.88; }
-        .content { padding: 0 8px; margin-top: 10px; }
+        .header h1 { font-size: 22px; font-weight: 800; margin-bottom: 6px; }
+        .header p { font-size: 13px; opacity: 0.88; }
+
+        /* ── Content wrapper ── */
+        .content { padding: 0 12px; margin-top: 14px; }
+
         .section-title {
-            font-size: 8pt;
+            font-size: 11px;
             font-weight: 800;
             color: #475569;
-            letter-spacing: 1px;
-            margin: 6px 0 10px;
-            padding-left: 4px;
+            letter-spacing: 1.5px;
             text-transform: uppercase;
+            margin: 8px 0 12px;
+            padding-left: 4px;
         }
 
-        /* 行业洞察框 */
+        /* ── 行业洞察框 ── */
         .insight-box {
             background: #0f172a;
             color: white;
-            padding: 14px 16px;
-            border-radius: 10px;
-            margin-bottom: 12px;
-            page-break-inside: avoid;
+            padding: 16px 18px;
+            border-radius: 12px;
+            margin-bottom: 14px;
         }
         .insight-label {
-            font-size: 7pt;
+            font-size: 10px;
             font-weight: 800;
             letter-spacing: 2px;
             text-transform: uppercase;
             opacity: 0.65;
-            margin-bottom: 8px;
+            margin-bottom: 10px;
         }
-        .insight-text { font-size: 9.5pt; line-height: 1.8; }
+        .insight-text { font-size: 15px; line-height: 1.8; }
 
-        /* 新闻卡片 */
+        /* ── 新闻卡片 ── */
         .card {
             background: #ffffff;
-            border-radius: 10px;
-            padding: 14px 16px;
-            margin-bottom: 12px;
+            border-radius: 12px;
+            padding: 16px 18px;
+            margin-bottom: 14px;
             border: 1px solid #e5e7eb;
-            page-break-inside: avoid;
         }
-        .title-row { display: flex; align-items: flex-start; gap: 8px; margin-bottom: 6px; }
+        .title-row {
+            display: table;
+            width: 100%;
+            margin-bottom: 8px;
+        }
         .rank-badge {
-            background: var(--primary);
+            display: table-cell;
+            background: #2563eb;
             color: white;
             font-weight: 900;
-            font-size: 11pt;
-            min-width: 26px; height: 26px;
-            line-height: 26px;
+            font-size: 14px;
+            width: 30px;
+            height: 30px;
+            line-height: 30px;
             text-align: center;
-            border-radius: 6px;
-            flex-shrink: 0;
+            border-radius: 7px;
+            vertical-align: top;
+            white-space: nowrap;
         }
-        .card-title { font-size: 11pt; font-weight: 700; line-height: 1.35; }
-        .card-title a { color: var(--text-main); text-decoration: none; }
+        .title-cell {
+            display: table-cell;
+            padding-left: 10px;
+            vertical-align: top;
+        }
+        .card-title { font-size: 16px; font-weight: 700; line-height: 1.4; }
+        .card-title a { color: #111827; text-decoration: none; }
         .meta-line {
-            font-size: 7.5pt;
+            font-size: 12px;
             color: #9ca3af;
-            margin-bottom: 10px;
-            padding-left: 34px;
+            margin: 8px 0 12px;
+            padding-left: 40px;
         }
         .meta-score { color: #64748b; font-weight: 600; }
 
-        /* 摘要框 */
+        /* ── 摘要框 ── */
         .summary-box {
-            background: var(--accent);
-            border-left: 3px solid var(--primary);
-            padding: 10px 12px;
-            border-radius: 0 6px 6px 0;
-            font-size: 9pt;
-            margin-bottom: 10px;
+            background: #dbeafe;
+            border-left: 4px solid #2563eb;
+            padding: 12px 14px;
+            border-radius: 0 8px 8px 0;
+            font-size: 14px;
+            margin-bottom: 12px;
             color: #1e3a8a;
-            line-height: 1.65;
+            line-height: 1.75;
         }
-        .summary-box p { margin: 0 0 6px 0; }
+        .summary-box p { margin: 0 0 8px 0; }
         .summary-box p:last-child { margin-bottom: 0; }
         .summary-box strong { color: #1e40af; font-weight: 700; }
 
-        /* 标签 */
-        .tags { display: flex; flex-wrap: wrap; gap: 5px; }
+        /* ── 标签 ── */
+        .tags { line-height: 2; }
         .tag {
+            display: inline-block;
             background: #f1f5f9;
             color: #475569;
-            font-size: 7pt;
-            padding: 3px 8px;
+            font-size: 11px;
+            padding: 3px 10px;
             border-radius: 20px;
             font-weight: 600;
+            margin: 0 4px 4px 0;
         }
-        /* 数据来源区块 */
+
+        /* ── 数据来源区块 ── */
         .source-section {
             background: #f8fafc;
             border: 1px solid #e2e8f0;
-            border-radius: 10px;
-            padding: 14px 16px;
-            margin-bottom: 12px;
-            page-break-inside: avoid;
+            border-radius: 12px;
+            padding: 16px 18px;
+            margin-bottom: 14px;
         }
         .source-section-title {
-            font-size: 8.5pt;
+            font-size: 13px;
             font-weight: 800;
             color: #374151;
             margin-bottom: 4px;
-            letter-spacing: 0.5px;
         }
         .source-subtitle {
-            font-size: 7pt;
+            font-size: 11px;
             color: #9ca3af;
-            margin-bottom: 10px;
+            margin-bottom: 12px;
         }
         .source-group-label {
-            font-size: 7pt;
+            font-size: 11px;
             font-weight: 700;
             color: #6b7280;
             text-transform: uppercase;
             letter-spacing: 1px;
-            margin: 8px 0 5px;
+            margin: 10px 0 6px;
         }
-        .source-tags { display: flex; flex-wrap: wrap; gap: 4px; }
+        .source-tags { line-height: 2; }
         .source-tag {
-            font-size: 6.5pt;
-            padding: 2px 7px;
+            display: inline-block;
+            font-size: 11px;
+            padding: 2px 9px;
             border-radius: 20px;
             font-weight: 500;
             background: #e2e8f0;
             color: #475569;
+            margin: 0 3px 4px 0;
         }
         .source-tag.active {
             background: #dbeafe;
             color: #1e40af;
             font-weight: 700;
         }
-        .footer { text-align: center; padding: 14px; color: var(--text-dim); font-size: 7.5pt; }
-        @media print {
-            body { background-color: white; }
-            .card { border: 1px solid #d1d5db; }
+
+        /* ── Footer ── */
+        .footer {
+            text-align: center;
+            padding: 16px;
+            color: #6b7280;
+            font-size: 12px;
         }
     </style>
 </head>
@@ -186,12 +202,14 @@
         <div class="card">
             <div class="title-row">
                 <div class="rank-badge">{{ loop.index }}</div>
-                <div class="card-title">
-                    {% if art.link %}
-                    <a href="{{ art.link }}" target="_blank">{{ art.title }}{{ art.icon }}</a>
-                    {% else %}
-                    {{ art.title }}{{ art.icon }}
-                    {% endif %}
+                <div class="title-cell">
+                    <div class="card-title">
+                        {% if art.link %}
+                        <a href="{{ art.link }}" target="_blank">{{ art.title }}{{ art.icon }}</a>
+                        {% else %}
+                        {{ art.title }}{{ art.icon }}
+                        {% endif %}
+                    </div>
                 </div>
             </div>
             <div class="meta-line">
@@ -215,12 +233,14 @@
         <div class="card">
             <div class="title-row">
                 <div class="rank-badge">中</div>
-                <div class="card-title">
-                    {% if art.link %}
-                    <a href="{{ art.link }}" target="_blank">{{ art.title }}{{ art.icon }}</a>
-                    {% else %}
-                    {{ art.title }}{{ art.icon }}
-                    {% endif %}
+                <div class="title-cell">
+                    <div class="card-title">
+                        {% if art.link %}
+                        <a href="{{ art.link }}" target="_blank">{{ art.title }}{{ art.icon }}</a>
+                        {% else %}
+                        {{ art.title }}{{ art.icon }}
+                        {% endif %}
+                    </div>
                 </div>
             </div>
             <div class="meta-line">

@@ -503,8 +503,12 @@ async def generate_report(
     articles: list[AnalyzedArticle],
     cfg: Config,
     executive_summary: str = "",
-) -> Path | None:
-    """生成移动端 PDF，返回 PDF 路径；PDF 生成失败时返回 None（不中断主流程）。
+) -> tuple[str, Path | None]:
+    """生成报告 HTML 并尝试导出 PDF。
+
+    返回 ``(html_content, pdf_path)``：
+    - ``html_content``  始终为渲染好的 HTML 字符串，用于直接作为邮件正文。
+    - ``pdf_path``      PDF 生成成功时为文件路径，否则为 None（不中断主流程）。
     executive_summary 由调用方传入（避免重复调用 LLM）。
     """
     report_date = format_date(datetime.now(timezone.utc).isoformat())
@@ -519,17 +523,18 @@ async def generate_report(
     pdf_path = cfg.reports_dir / f"AI新闻日报_TOP{cfg.top_report_limit}移动版_{date_str}.pdf"
     tmp_html = cfg.reports_dir / "_tmp_mobile_report.html"
 
+    pdf_ok = False
     try:
         tmp_html.write_text(html_content, encoding="utf-8")
         logger.info("正在渲染 PDF，请稍候...")
-        ok = export_pdf(tmp_html, pdf_path)
+        pdf_ok = export_pdf(tmp_html, pdf_path)
     finally:
         if tmp_html.exists():
             tmp_html.unlink()
 
-    if ok and pdf_path.exists():
+    if pdf_ok and pdf_path.exists():
         logger.info("PDF 生成成功: %s (%.1f KB)", pdf_path, pdf_path.stat().st_size / 1024)
-        return pdf_path
+        return html_content, pdf_path
 
     logger.warning("PDF 生成跳过或失败，邮件将不含 PDF 附件")
-    return None
+    return html_content, None

@@ -115,7 +115,7 @@ async def run(args: argparse.Namespace) -> None:
     else:
         logger.info("跳过 Stage 3.5 (--skip-refine)")
 
-    # ── Stage 4: 生成报告（PDF + Obsidian Markdown）────────────────
+    # ── Stage 4: 生成报告（HTML 正文 + 可选 PDF + Obsidian Markdown）──
     from src.pipeline.analyzer import load_analyzed
     from src.pipeline.reporter import generate_executive_summary, generate_report, select_top_stories
     from src.pipeline.markdown_writer import write_obsidian_md
@@ -123,8 +123,12 @@ async def run(args: argparse.Namespace) -> None:
     final_arts = load_analyzed(cfg)
     top_arts = select_top_stories(final_arts, limit=cfg.top_report_limit, max_age_days=cfg.max_article_age_days)
     executive_summary = await generate_executive_summary(top_arts, cfg)
-    pdf_path = await generate_report(final_arts, cfg, executive_summary=executive_summary)
-    # pdf_path 为 None 表示 PDF 生成失败，主流程继续（邮件不含附件）
+    html_body, pdf_path = await generate_report(final_arts, cfg, executive_summary=executive_summary)
+    # html_body 始终有效；pdf_path 为 None 表示 PDF 生成失败（不影响主流程）
+    if pdf_path:
+        logger.info("PDF 已生成: %s", pdf_path)
+    else:
+        logger.info("PDF 未生成（weasyprint 不可用或渲染失败），邮件将不含 PDF 附件")
     md_path = write_obsidian_md(final_arts, cfg, executive_summary=executive_summary)
     logger.info("Markdown 已生成: %s", md_path)
 
@@ -132,9 +136,7 @@ async def run(args: argparse.Namespace) -> None:
     if not args.skip_email:
         from src.delivery.email_sender import send_report
         logger.info("─── Stage 5: 发送邮件 ───")
-        if pdf_path is None:
-            logger.warning("PDF 不可用，将发送不含附件的通知邮件")
-        ok = send_report(pdf_path, cfg)
+        ok = send_report(html_body, cfg, pdf_path=pdf_path)
         if not ok:
             logger.warning("邮件发送失败（检查 .env 配置）")
     else:
