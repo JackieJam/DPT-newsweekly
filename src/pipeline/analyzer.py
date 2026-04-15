@@ -261,7 +261,12 @@ async def analyze(articles: list[AnalyzedArticle], cfg: Config) -> list[Analyzed
         art.analysis = _analyze_heuristic(art)
 
     # Stage 2: LLM 深度分析（Top N）
-    sorted_arts = sorted(articles, key=lambda a: a.analysis.quality_score, reverse=True)
+    # 排序兼顾启发式质量分和多源覆盖热度，避免高热度但摘要较短的文章被排除在 LLM 分析之外
+    sorted_arts = sorted(
+        articles,
+        key=lambda a: a.analysis.quality_score + a.heat_index * 5,
+        reverse=True,
+    )
     top_n = sorted_arts[: cfg.top_analyze_limit]
     logger.info("开始 LLM 深度分析 Top %d 篇...", len(top_n))
 

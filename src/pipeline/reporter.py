@@ -119,7 +119,7 @@ def _is_china_watch_candidate(article: AnalyzedArticle) -> bool:
 
 def _recency_bonus(article: AnalyzedArticle) -> int:
     age_hours = max((datetime.now(timezone.utc) - _published_ref(article)).total_seconds() / 3600, 0)
-    return max(0, int(24 - min(age_hours, 24)))
+    return max(0, int((168 - min(age_hours, 168)) / 7))
 
 
 def _selection_score(article: AnalyzedArticle) -> int:
@@ -127,7 +127,7 @@ def _selection_score(article: AnalyzedArticle) -> int:
         article.analysis.quality_score * 10
         + _source_priority(article) * 8
         + _story_ai_signal(article) * 4
-        + min(article.heat_index, 4) * 3
+        + min(article.heat_index, 8) * 8   # 周报：热度权重提升，上限从4→8
         + _recency_bonus(article)
     )
 
@@ -339,12 +339,12 @@ def _source_domain(article: AnalyzedArticle) -> str:
 _INSIGHT_PROMPT = """\
 你是AI科技媒体主编，只输出JSON，不要任何其他内容。
 
-以下是今日精选 {n} 条 AI 新闻：
+以下是本周精选 {n} 条 AI 新闻：
 {news_list}
 
-请输出一段"今日行业洞察"：
+请输出一段”本周行业洞察”：
 {{
-  "insight": "2-3句话，共90-140汉字。从宏观视角串联这些新闻，提炼今日AI行业主线。要求：①至少提及一个明确事件、公司或数字；②只基于已提供新闻做审慎判断，不得引入未提及事实；③避免“重塑格局、颠覆行业”等夸张表述。"
+  “insight”: “2-3句话，共90-140汉字。从宏观视角串联这些新闻，提炼本周AI行业主线。要求：①至少提及一个明确事件、公司或数字；②只基于已提供新闻做审慎判断，不得引入未提及事实；③避免”重塑格局、颠覆行业”等夸张表述。”
 }}"""
 
 
@@ -525,7 +525,7 @@ async def generate_report(
     )
 
     date_str = datetime.now().strftime("%Y%m%d")
-    pdf_path = cfg.reports_dir / f"AI新闻日报_TOP{cfg.top_report_limit}移动版_{date_str}.pdf"
+    pdf_path = cfg.reports_dir / f"AI新闻周报_TOP{cfg.top_report_limit}移动版_{date_str}.pdf"
     tmp_html = cfg.reports_dir / "_tmp_mobile_report.html"
 
     pdf_ok = False

@@ -78,10 +78,10 @@ def write_obsidian_md(
     # ── YAML Frontmatter ──────────────────────────────────────────────────
     lines.append("---")
     lines.append(f"date: {today}")
-    lines.append(f"title: {_yaml_str(f'AI新闻日报 {today}')}")
+    lines.append(f"title: {_yaml_str(f'AI新闻周报 {today}')}")
     lines.append(f"total: {len(top_articles)}")
     lines.append("tags:")
-    lines.append("  - ai-daily")
+    lines.append("  - ai-weekly")
     for kw in all_kws:
         # 过滤含 YAML 特殊字符的关键词，防止 frontmatter 解析异常
         safe_kw = re.sub(r'[:{}\[\]#&*!|>\'"%@`,]', "", kw).strip()
@@ -92,14 +92,14 @@ def write_obsidian_md(
     lines.append("")
 
     # ── 标题 ──────────────────────────────────────────────────────────────
-    lines.append(f"# 🔥 AI 新闻日报 · {today}")
+    lines.append(f"# 🔥 AI 新闻周报 · {today}")
     lines.append("")
     lines.append(f"> 本期实际入选 {len(top_articles)} 条；全球主榜 {len(lead_articles)} 条，中国观察 {len(china_watch)} 条。")
     lines.append("")
 
     # ── 行业洞察（Obsidian callout 格式）────────────────────────────────
     if executive_summary:
-        lines.append("> [!abstract]+ 今日行业洞察")
+        lines.append("> [!abstract]+ 本周行业洞察")
         # 按句号分行，提升可读性
         for sentence in re.split(r"(?<=。)", executive_summary):
             sentence = sentence.strip()
@@ -161,7 +161,7 @@ def write_obsidian_md(
     # ── 页脚 ──────────────────────────────────────────────────────────────
     lines.append(f"*由 AI 主编团队自动生成 · {today}*")
 
-    out_file = cfg.reports_dir / f"AI新闻日报_{date_str}.md"
+    out_file = cfg.reports_dir / f"AI新闻周报_{date_str}.md"
     out_file.write_text("\n".join(lines), encoding="utf-8")
     logger.info("Obsidian Markdown 已保存: %s", out_file)
     return out_file

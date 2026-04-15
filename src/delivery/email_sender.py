@@ -8,7 +8,7 @@ PDF 附件为可选备份。
 from __future__ import annotations
 
 import smtplib
-from datetime import datetime
+from datetime import datetime, timedelta
 from email.mime.application import MIMEApplication
 from email.mime.multipart import MIMEMultipart
 from email.mime.text import MIMEText
@@ -37,7 +37,11 @@ def send_report(
     msg = MIMEMultipart()
     msg["From"] = cfg.email_sender
     msg["To"] = cfg.email_recipient
-    msg["Subject"] = f"AI新闻日报 - {datetime.now().strftime('%Y年%m月%d日')}"
+    _today = datetime.now()
+    _week_start = _today - timedelta(days=6)
+    msg["Subject"] = (
+        f"AI新闻周报 - {_week_start.strftime('%Y年%m月%d日')} ~ {_today.strftime('%m月%d日')}"
+    )
 
     # 正文：直接内嵌报告 HTML
     msg.attach(MIMEText(html_body, "html", "utf-8"))

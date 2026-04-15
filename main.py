@@ -12,17 +12,21 @@
 # ///
 
 """
-AI 新闻早报 v2 — 主入口
+AI 新闻周报 v2 — 主入口
 用法:
-  uv run main.py                 # 完整流程（默认抓取7天内新闻）
-  uv run main.py --days 3        # 只保留3天内的新闻
-  uv run main.py --days 14       # 保留14天内的新闻
-  uv run main.py --dry-run       # 打印 Config，不执行
-  uv run main.py --skip-fetch    # 跳过抓取（复用已有 news_*.json）
-  uv run main.py --skip-clean    # 跳过清洗（复用已有 cleaned_*.json）
-  uv run main.py --skip-analyze  # 跳过分析（复用已有 analyzed_*.json）
-  uv run main.py --skip-refine   # 跳过润色
-  uv run main.py --skip-email    # 跳过邮件发送
+  uv run main.py                    # 完整流程（默认抓取7天内新闻）
+  uv run main.py --days 3           # 只保留3天内的新闻
+  uv run main.py --days 14          # 保留14天内的新闻
+  uv run main.py --dry-run          # 打印 Config，不执行
+  uv run main.py --skip-fetch       # 跳过抓取（复用已有 news_*.json）
+  uv run main.py --skip-clean       # 跳过清洗（复用已有 cleaned_*.json）
+  uv run main.py --skip-analyze     # 跳过分析（复用已有 analyzed_*.json）
+  uv run main.py --skip-refine      # 跳过润色
+  uv run main.py --skip-email       # 跳过邮件发送
+
+半周跑 + 周报汇总模式（推荐）：
+  周一 06:00  uv run main.py --skip-email       # 前半周：抓取+分析，存档不发邮件
+  周四 18:00  uv run main.py --weekly-report    # 后半周：抓取+分析，合并两次数据，生成周报发送
 """
 
 from __future__ import annotations
@@ -43,7 +47,7 @@ from src.utils.logging import get_logger
 
 
 def parse_args() -> argparse.Namespace:
-    p = argparse.ArgumentParser(description="AI 新闻早报 v2")
+    p = argparse.ArgumentParser(description="AI 新闻周报 v2")
     p.add_argument("--days", type=int, default=None, metavar="N",
                    help="只保留最近 N 天内发布的新闻（覆盖 settings.toml 中的 max_article_age_days，默认 7）")
     p.add_argument("--dry-run", action="store_true", help="打印 Config 后退出")
@@ -52,6 +56,8 @@ def parse_args() -> argparse.Namespace:
     p.add_argument("--skip-analyze", action="store_true", help="跳过 Stage 3 分析")
     p.add_argument("--skip-refine", action="store_true", help="跳过 Stage 3.5 润色")
     p.add_argument("--skip-email", action="store_true", help="跳过邮件发送")
+    p.add_argument("--weekly-report", action="store_true",
+                   help="合并最近两次运行数据生成周报（半周跑模式的第二次调用）")
     return p.parse_args()
 
 
@@ -60,7 +66,7 @@ async def run(args: argparse.Namespace) -> None:
     if args.days is not None:
         cfg.max_article_age_days = args.days
     logger = get_logger("main", "main.log", cfg.logs_dir)
-    logger.info("===== AI 新闻早报 v2 启动 ===== (新闻时效窗口: %d 天)", cfg.max_article_age_days)
+    logger.info("===== AI 新闻周报 v2 启动 ===== (新闻时效窗口: %d 天)", cfg.max_article_age_days)
 
     if args.dry_run:
         print(json.dumps(
@@ -120,7 +126,17 @@ async def run(args: argparse.Namespace) -> None:
     from src.pipeline.reporter import generate_executive_summary, generate_report, select_top_stories
     from src.pipeline.markdown_writer import write_obsidian_md
     logger.info("─── Stage 4: 生成报告 ───")
-    final_arts = load_analyzed(cfg)
+
+    if args.weekly_report:
+        from src.pipeline.merger import load_recent_analyzed_runs, merge_runs
+        logger.info("周报模式：合并最近两次运行数据")
+        runs = load_recent_analyzed_runs(cfg, n=2)
+        final_arts = merge_runs(runs)
+        if not final_arts:
+            logger.warning("合并结果为空，回退到当前运行数据")
+            final_arts = load_analyzed(cfg)
+    else:
+        final_arts = load_analyzed(cfg)
     top_arts = select_top_stories(final_arts, limit=cfg.top_report_limit, max_age_days=cfg.max_article_age_days)
     executive_summary = await generate_executive_summary(top_arts, cfg)
     html_body, pdf_path = await generate_report(final_arts, cfg, executive_summary=executive_summary)
