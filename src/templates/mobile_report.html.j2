@@ -5,6 +5,12 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>AI新闻日报 - TOP{{ display_top_n }}移动精华版</title>
     <style>
+        /* ── PDF 页面设置：A5 窄页 + 小边距，移动端阅读友好 ── */
+        @page {
+            size: A5;
+            margin: 8mm;
+        }
+
         /* ── Reset & base ── */
         * { margin: 0; padding: 0; box-sizing: border-box; }
         body {
@@ -15,7 +21,7 @@
             /* email-safe: 固定宽度 + 居中，兼容各邮件客户端 */
             max-width: 600px;
             margin: 0 auto;
-            font-size: 15px;
+            font-size: 16px;
         }
 
         /* ── Header ── */
@@ -231,12 +237,12 @@
                 <span style="color:{{ art.sent_color }};">{{ art.sent_text }}</span> ·
                 <span class="meta-score">排序参考 {{ art.score }}</span>
             </div>
-            <div class="summary-box">{{ art.brief_html | safe }}</div>
             <div class="tags">
                 {% for kw in art.keywords %}
                 <span class="tag">#{{ kw }}</span>
                 {% endfor %}
             </div>
+            <div class="summary-box">{{ art.brief_html | safe }}</div>
         </div>
         {% endfor %}
         {% endif %}
@@ -265,12 +271,12 @@
                 <span style="color:{{ art.sent_color }};">{{ art.sent_text }}</span> ·
                 <span class="meta-score">观察参考 {{ art.score }}</span>
             </div>
-            <div class="summary-box">{{ art.brief_html | safe }}</div>
             <div class="tags">
                 {% for kw in art.keywords %}
                 <span class="tag">#{{ kw }}</span>
                 {% endfor %}
             </div>
+            <div class="summary-box">{{ art.brief_html | safe }}</div>
         </div>
         {% endfor %}
         {% endif %}
